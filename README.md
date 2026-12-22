@@ -81,7 +81,7 @@ signalflow-urbanforge/
 
 ```
 npm test        # 333 deterministic unit tests via node --test
-npm run check   # 77 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm run check   # 78 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:

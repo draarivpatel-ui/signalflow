@@ -62,7 +62,7 @@ SignalFlow is a zero-dependency, offline-first web application that combines fou
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 | Test count | 333 (all passing) |
-| Verification checks | 77 (all passing) |
+| Verification checks | 78 (all passing) |
 | Engine modules | 7 |
 | Preset scenarios | 4 |
 | Lines of code (engine) | ~2,500 |
@@ -84,12 +84,12 @@ No installation, no build step, no network required.
 
 ```
 npm test        # Run 333 deterministic unit tests
-npm run check   # Run 77 verification checks
+npm run check   # Run 78 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed with AI-assisted tooling. The application code, engine modules, tests, and documentation were generated in collaboration with an AI coding assistant (Mistral Vibe) under direct human supervision. All architecture decisions, traffic engineering models, formulas, and acceptance criteria were specified by the human developer. The AI assistant was used for code generation, test writing, and documentation drafting. All output was reviewed, tested, and validated by the human developer before inclusion. The deterministic test suite (333 tests) and verification script (77 checks) ensure correctness and reproducibility of all AI-generated code.
+This project was developed with AI-assisted tooling. The application code, engine modules, tests, and documentation were generated in collaboration with an AI coding assistant (Mistral Vibe) under direct human supervision. All architecture decisions, traffic engineering models, formulas, and acceptance criteria were specified by the human developer. The AI assistant was used for code generation, test writing, and documentation drafting. All output was reviewed, tested, and validated by the human developer before inclusion. The deterministic test suite (333 tests) and verification script (78 checks) ensure correctness and reproducibility of all AI-generated code.
 
 ## Team
 

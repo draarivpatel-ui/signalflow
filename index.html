@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SignalFlow - Urban Traffic Signal Workbench</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <svg class="logo" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+        <rect x="4" y="2" width="24" height="28" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="16" cy="9" r="3.5" fill="#e74c3c"/>
+        <circle cx="16" cy="16" r="3.5" fill="#f39c12"/>
+        <circle cx="16" cy="23" r="3.5" fill="#27ae60"/>
+      </svg>
+      <div>
+        <h1>SignalFlow</h1>
+        <p class="tagline">Urban Traffic Signal Green-Wave, School-Zone Safety &amp; Corridor Microsimulation Workbench</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <button id="demo-btn" class="btn btn-accent" type="button">Guided Demo</button>
+      <button id="theme-toggle" class="btn btn-icon" type="button" aria-label="Toggle theme" title="Toggle light/dark theme">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="5"/>
+          <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="preset-bar" aria-label="Preset scenarios">
+    <span class="preset-label">Presets:</span>
+    <div id="preset-buttons" class="preset-buttons"></div>
+  </nav>
+
+  <nav class="tab-bar" role="tablist" aria-label="Analysis modules">
+    <button class="tab active" role="tab" aria-selected="true" data-tab="webster" type="button">Webster Timing &amp; LOS</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="greenwave" type="button">Green-Wave Time-Space</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="microsim" type="button">Corridor Microsim</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="safety" type="button">School-Zone Safety</button>
+  </nav>
+
+  <main class="content">
+    <!-- Webster Timing & LOS Tab -->
+    <section id="tab-webster" class="tab-panel active" role="tabpanel">
+      <div class="panel-grid">
+        <div class="card">
+          <h2>Intersection Timing Plan</h2>
+          <div id="webster-summary" class="summary-box"></div>
+          <div class="table-wrap">
+            <table id="webster-table">
+              <thead>
+                <tr>
+                  <th>Phase</th><th>Flow<br>(veh/hr)</th><th>Sat Flow<br>(veh/hr)</th>
+                  <th>Green<br>(s)</th><th>Capacity<br>(veh/hr)</th><th>X</th>
+                  <th>Delay<br>(s/veh)</th><th>LOS</th><th>Q95<br>(veh)</th><th>Spillback<br>(m)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Delay &amp; LOS Breakdown</h2>
+          <div id="webster-chart" class="chart-container"></div>
+          <div class="export-row">
+            <button class="btn" data-export="timing-csv" type="button">Export CSV</button>
+            <button class="btn" data-export="timing-html" type="button">Printable Plan</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Green-Wave Time-Space Tab -->
+    <section id="tab-greenwave" class="tab-panel" role="tabpanel">
+      <div class="panel-grid">
+        <div class="card card-wide">
+          <h2>Time-Space Diagram</h2>
+          <div id="timespace-container" class="svg-container"></div>
+          <div class="legend">
+            <span class="legend-item"><span class="legend-swatch swatch-before"></span>Before (simultaneous)</span>
+            <span class="legend-item"><span class="legend-swatch swatch-after"></span>After (optimized)</span>
+            <span class="legend-item"><span class="legend-swatch swatch-green"></span>Green band</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Progression Metrics</h2>
+          <div id="greenwave-metrics"></div>
+          <div class="export-row">
+            <button class="btn" data-export="greenwave-csv" type="button">Export CSV</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Corridor Microsim Tab -->
+    <section id="tab-microsim" class="tab-panel" role="tabpanel">
+      <div class="panel-grid">
+        <div class="card card-wide">
+          <h2>Corridor Animation</h2>
+          <canvas id="microsim-canvas" width="900" height="200"></canvas>
+          <div class="sim-controls">
+            <button id="sim-play" class="btn btn-accent" type="button">Play</button>
+            <button id="sim-pause" class="btn" type="button">Pause</button>
+            <button id="sim-reset" class="btn" type="button">Reset</button>
+            <span id="sim-step-label" class="sim-label">Step 0</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Before vs Optimized</h2>
+          <div id="microsim-comparison"></div>
+          <div id="microsim-chart" class="chart-container"></div>
+          <div class="export-row">
+            <button class="btn" data-export="microsim-csv" type="button">Export CSV</button>
+            <button class="btn" data-export="full-json" type="button">Export JSON</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- School-Zone Safety Tab -->
+    <section id="tab-safety" class="tab-panel" role="tabpanel">
+      <div class="panel-grid">
+        <div class="card">
+          <h2>Safety Audit</h2>
+          <div id="safety-score"></div>
+          <div id="safety-details"></div>
+        </div>
+        <div class="card">
+          <h2>Recommendations</h2>
+          <ul id="safety-recommendations" class="recommendation-list"></ul>
+          <div class="export-row">
+            <button class="btn" data-export="report-html" type="button">Full Report</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>SignalFlow v1.0 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

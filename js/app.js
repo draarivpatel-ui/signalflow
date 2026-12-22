@@ -1,0 +1,827 @@
+/**
+ * SignalFlow - main application module.
+ * Imports from src/engine/ and wires up the UI.
+ * Zero external dependencies, zero network calls.
+ */
+
+import { mulberry32 } from "../src/engine/rng.js";
+import {
+  websterCycle,
+  allocateGreens,
+  degreeOfSaturation,
+  uniformDelay,
+  overflowDelay,
+  totalDelay,
+  levelOfService,
+  queue95,
+  queueSpillbackMeters,
+  analyzeApproach,
+  intersectionTimingPlan,
+  CYCLE_MIN,
+  CYCLE_MAX,
+  LOS_THRESHOLDS,
+} from "../src/engine/webster.js";
+import {
+  validateCorridor,
+  cumulativeDistances,
+  idealOffset,
+  corridorOffsets,
+  travelTime,
+  progressionBandwidth,
+  optimizeOffsets,
+  generateTrajectory,
+  generatePlatoon,
+  analyzeGreenWave,
+  MIN_INTERSECTIONS,
+  MAX_INTERSECTIONS,
+} from "../src/engine/greenwave.js";
+import {
+  createCorridor,
+  isSignalGreen,
+  nextSignalAhead,
+  stepNaSch,
+  spawnVehicles,
+  runMicrosim,
+  compareTimingPlans,
+  CELL_LENGTH_M,
+  V_MAX_DEFAULT,
+  DEFAULT_DAWDLE_P,
+} from "../src/engine/microsim.js";
+import {
+  pedClearanceTime,
+  pedClearanceTimeFt,
+  checkMutcdCompliance,
+  lpiConflictScore,
+  turningConflictExposure,
+  schoolPeakQueueContainment,
+  schoolZoneSafetyAudit,
+  buildRecommendations,
+  PED_WALK_SPEED_FTS,
+  PED_WALK_SPEED_MS,
+  LPI_MIN,
+  LPI_MAX,
+  LPI_DEFAULT,
+} from "../src/engine/safety.js";
+import {
+  PRESETS,
+  getPreset,
+  listPresets,
+  analyzePreset,
+} from "../src/engine/presets.js";
+import {
+  toCSV,
+  timingPlanToCSV,
+  microsimSummaryToCSV,
+  greenwaveToCSV,
+  toJSON,
+  timingPlanToHTML,
+  corridorReportToHTML,
+  escapeHtml,
+  downloadFile,
+} from "../src/engine/export.js";
+
+// ---------------------------------------------------------------------------
+// Application state
+// ---------------------------------------------------------------------------
+
+const state = {
+  theme: "light",
+  activeTab: "webster",
+  activePreset: "downtown-greenwave",
+  analysis: null,
+  sim: {
+    playing: false,
+    step: 0,
+    vehicles: [],
+    corridor: null,
+    rand: null,
+    idCounter: { value: 1 },
+    timer: null,
+  },
+  demo: {
+    active: false,
+    step: 0,
+    steps: [],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------
+
+function initTheme() {
+  const saved = localStorage.getItem("signalflow-theme");
+  if (saved === "dark" || saved === "light") {
+    state.theme = saved;
+  } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+    state.theme = "dark";
+  }
+  applyTheme();
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", state.theme);
+  localStorage.setItem("signalflow-theme", state.theme);
+}
+
+function toggleTheme() {
+  state.theme = state.theme === "light" ? "dark" : "light";
+  applyTheme();
+  // Re-render charts that depend on theme colors
+  if (state.analysis) renderAll();
+}
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+
+function initTabs() {
+  const tabs = document.querySelectorAll(".tab");
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.getAttribute("data-tab");
+      switchTab(target);
+    });
+  });
+}
+
+function switchTab(tabId) {
+  state.activeTab = tabId;
+  document.querySelectorAll(".tab").forEach((t) => {
+    const isActive = t.getAttribute("data-tab") === tabId;
+    t.classList.toggle("active", isActive);
+    t.setAttribute("aria-selected", String(isActive));
+  });
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    p.classList.toggle("active", p.id === `tab-${tabId}`);
+  });
+  // Re-render tab-specific content
+  if (state.analysis) renderActiveTab();
+}
+
+// ---------------------------------------------------------------------------
+// Presets
+// ---------------------------------------------------------------------------
+
+function initPresets() {
+  const container = document.getElementById("preset-buttons");
+  const presets = listPresets();
+  container.innerHTML = "";
+  presets.forEach((p) => {
+    const btn = document.createElement("button");
+    btn.className = "preset-btn";
+    btn.type = "button";
+    btn.textContent = p.name;
+    btn.title = p.description;
+    btn.setAttribute("data-preset", p.id);
+    if (p.id === state.activePreset) btn.classList.add("active");
+    btn.addEventListener("click", () => loadPreset(p.id));
+    container.appendChild(btn);
+  });
+}
+
+async function loadPreset(id) {
+  state.activePreset = id;
+  document.querySelectorAll(".preset-btn").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-preset") === id);
+  });
+  state.analysis = await analyzePreset(id);
+  renderAll();
+  resetSim();
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+function renderAll() {
+  renderActiveTab();
+}
+
+function renderActiveTab() {
+  switch (state.activeTab) {
+    case "webster":
+      renderWebster();
+      break;
+    case "greenwave":
+      renderGreenwave();
+      break;
+    case "microsim":
+      renderMicrosim();
+      break;
+    case "safety":
+      renderSafety();
+      break;
+  }
+}
+
+// --- Webster tab ---
+
+function renderWebster() {
+  const tp = state.analysis.timingPlan;
+
+  // Summary
+  const summary = document.getElementById("webster-summary");
+  summary.innerHTML = `
+    <div class="summary-item"><span class="label">Cycle Length</span><span class="value">${tp.cycleLength}s</span></div>
+    <div class="summary-item"><span class="label">Effective Green</span><span class="value">${tp.effectiveGreen}s</span></div>
+    <div class="summary-item"><span class="label">Sum Y</span><span class="value">${tp.Y}</span></div>
+    <div class="summary-item"><span class="label">Avg Delay</span><span class="value">${tp.intersectionDelay}s</span></div>
+    <div class="summary-item"><span class="label">Intersection LOS</span><span class="value"><span class="los-badge los-${tp.intersectionLos}">${tp.intersectionLos}</span></span></div>
+    ${tp.oversaturated ? '<div class="summary-item"><span class="label">Status</span><span class="value" style="color:var(--red)">Oversaturated</span></div>' : ""}
+  `;
+
+  // Table
+  const tbody = document.querySelector("#webster-table tbody");
+  tbody.innerHTML = tp.phases
+    .map(
+      (p) => `<tr>
+      <td>${escapeHtml(p.name)}</td>
+      <td>${p.q}</td>
+      <td>${p.s}</td>
+      <td>${p.g.toFixed(1)}</td>
+      <td>${p.capacity.toFixed(0)}</td>
+      <td>${p.X.toFixed(3)}</td>
+      <td>${p.delay.toFixed(1)}</td>
+      <td><span class="los-badge los-${p.los}">${p.los}</span></td>
+      <td>${p.queue95.toFixed(1)}</td>
+      <td>${p.spillbackM.toFixed(1)}</td>
+    </tr>`
+    )
+    .join("");
+
+  // Delay breakdown chart
+  renderDelayChart(tp);
+}
+
+function renderDelayChart(tp) {
+  const container = document.getElementById("webster-chart");
+  const maxDelay = Math.max(...tp.phases.map((p) => p.delay), 1);
+  const rows = tp.phases
+    .map((p) => {
+      const d1Pct = (p.d1 / maxDelay) * 100;
+      const d2Pct = (p.d2 / maxDelay) * 100;
+      return `
+      <div class="bar-row">
+        <span class="bar-label">${escapeHtml(p.name)}</span>
+        <div class="bar-track" title="Uniform: ${p.d1.toFixed(1)}s + Overflow: ${p.d2.toFixed(1)}s">
+          <div class="bar-fill" style="width:${d1Pct}%;background:var(--chart-bar-1);display:inline-block"></div>
+          <div class="bar-fill" style="width:${d2Pct}%;background:var(--yellow);display:inline-block"></div>
+        </div>
+        <span class="bar-value">${p.delay.toFixed(1)}s <span class="los-badge los-${p.los}">${p.los}</span></span>
+      </div>`;
+    })
+    .join("");
+  container.innerHTML = `
+    <div class="bar-chart">${rows}</div>
+    <div class="legend" style="margin-top:12px">
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--chart-bar-1)"></span>Uniform delay (d1)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--yellow)"></span>Overflow delay (d2)</span>
+    </div>`;
+}
+
+// --- Green-wave tab ---
+
+function renderGreenwave() {
+  const gw = state.analysis.greenwave;
+  renderTimeSpaceDiagram(gw);
+  renderGreenwaveMetrics(gw);
+}
+
+function renderTimeSpaceDiagram(gw) {
+  const container = document.getElementById("timespace-container");
+  const W = 900;
+  const H = 420;
+  const margin = { top: 30, right: 30, bottom: 40, left: 60 };
+  const plotW = W - margin.left - margin.right;
+  const plotH = H - margin.top - margin.bottom;
+
+  const corridor = gw.corridor;
+  const totalDist = corridor.totalLength;
+  const C = corridor.cycleLength;
+  const tMax = C * 3; // show 3 cycles
+
+  const xScale = (d) => margin.left + (d / totalDist) * plotW;
+  const yScale = (t) => margin.top + (t / tMax) * plotH;
+
+  const svgParts = [];
+  svgParts.push(`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Time-space diagram">`);
+
+  // Background
+  svgParts.push(`<rect x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="var(--surface-2)" stroke="var(--border)"/>`);
+
+  // Green bands at each intersection
+  const greens = state.analysis.preset ? getPreset(state.activePreset).greenwave.greens : [];
+  const offsetsBefore = gw.before.offsets;
+  const offsetsAfter = gw.optimized.offsets;
+
+  for (let k = 0; k < corridor.numIntersections; k++) {
+    const x = xScale(corridor.cumulativeDistances[k]);
+    const g = greens[k] || C / 2;
+
+    // Draw green bands for "after" offsets across 3 cycles
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const startT = offsetsAfter[k] + cycle * C;
+      const endT = startT + g;
+      if (startT < tMax) {
+        const y1 = yScale(Math.max(0, startT));
+        const y2 = yScale(Math.min(tMax, endT));
+        svgParts.push(
+          `<rect x="${x - 4}" y="${y1}" width="8" height="${Math.max(1, y2 - y1)}" fill="var(--green)" opacity="0.55" rx="2"/>`
+        );
+      }
+    }
+
+    // Intersection line
+    svgParts.push(`<line x1="${x}" y1="${margin.top}" x2="${x}" y2="${margin.top + plotH}" stroke="var(--border)" stroke-width="1"/>`);
+    svgParts.push(
+      `<text x="${x}" y="${margin.top - 8}" text-anchor="middle" font-size="11" fill="var(--text-secondary)">I${k + 1}</text>`
+    );
+    svgParts.push(
+      `<text x="${x}" y="${margin.top + plotH + 16}" text-anchor="middle" font-size="10" fill="var(--text-secondary)">${corridor.cumulativeDistances[k]}m</text>`
+    );
+  }
+
+  // Time axis
+  for (let t = 0; t <= tMax; t += C / 2) {
+    const y = yScale(t);
+    svgParts.push(`<line x1="${margin.left}" y1="${y}" x2="${margin.left + plotW}" y2="${y}" stroke="var(--border)" stroke-width="0.5" opacity="0.5"/>`);
+    svgParts.push(
+      `<text x="${margin.left - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="var(--text-secondary)">${t.toFixed(0)}s</text>`
+    );
+  }
+
+  // Trajectories: before (gray) and after (blue)
+  const platoonSize = 6;
+  const headway = C / platoonSize;
+
+  // Before trajectories
+  for (let i = 0; i < platoonSize; i++) {
+    const traj = generateTrajectory(
+      {
+        numIntersections: corridor.numIntersections,
+        spacings: corridor.spacings,
+        cruiseSpeed: corridor.cruiseSpeed,
+        cycleLength: C,
+      },
+      offsetsBefore,
+      greens,
+      i * headway,
+      tMax
+    );
+    const path = traj.points.map((p, idx) => `${idx === 0 ? "M" : "L"}${xScale(p.x).toFixed(1)},${yScale(p.t).toFixed(1)}`).join(" ");
+    svgParts.push(`<path d="${path}" fill="none" stroke="var(--chart-bar-2)" stroke-width="1.5" opacity="0.7"/>`);
+  }
+
+  // After trajectories
+  for (let i = 0; i < platoonSize; i++) {
+    const traj = generateTrajectory(
+      {
+        numIntersections: corridor.numIntersections,
+        spacings: corridor.spacings,
+        cruiseSpeed: corridor.cruiseSpeed,
+        cycleLength: C,
+      },
+      offsetsAfter,
+      greens,
+      i * headway,
+      tMax
+    );
+    const path = traj.points.map((p, idx) => `${idx === 0 ? "M" : "L"}${xScale(p.x).toFixed(1)},${yScale(p.t).toFixed(1)}`).join(" ");
+    svgParts.push(`<path d="${path}" fill="none" stroke="var(--chart-bar-1)" stroke-width="2" opacity="0.9"/>`);
+  }
+
+  // Axis labels
+  svgParts.push(`<text x="${margin.left + plotW / 2}" y="${H - 4}" text-anchor="middle" font-size="12" fill="var(--text)">Distance along corridor (m)</text>`);
+  svgParts.push(
+    `<text x="14" y="${margin.top + plotH / 2}" text-anchor="middle" font-size="12" fill="var(--text)" transform="rotate(-90 14 ${margin.top + plotH / 2})">Time (s)</text>`
+  );
+
+  svgParts.push("</svg>");
+  container.innerHTML = svgParts.join("");
+}
+
+function renderGreenwaveMetrics(gw) {
+  const container = document.getElementById("greenwave-metrics");
+  const rows = [
+    ["Corridor length", `${gw.corridor.totalLength} m`],
+    ["Intersections", gw.corridor.numIntersections],
+    ["Cruise speed", `${(gw.corridor.cruiseSpeed * 2.23694).toFixed(1)} mph`],
+    ["Cycle length", `${gw.corridor.cycleLength} s`],
+    ["--- Before (simultaneous) ---", ""],
+    ["Bandwidth", `${gw.before.bandwidth} s`],
+    ["Efficiency", `${(gw.before.efficiency * 100).toFixed(1)}%`],
+    ["Avg stops/veh", gw.before.avgStops],
+    ["Avg delay/veh", `${gw.before.avgDelay} s`],
+    ["--- After (optimized) ---", ""],
+    ["Bandwidth", `${gw.optimized.bandwidth} s`],
+    ["Efficiency", `${(gw.optimized.efficiency * 100).toFixed(1)}%`],
+    ["Avg stops/veh", gw.optimized.avgStops],
+    ["Avg delay/veh", `${gw.optimized.avgDelay} s`],
+    ["--- Improvement ---", ""],
+    ["Bandwidth gain", `+${gw.improvement.bandwidthGain} s`],
+    ["Stops reduction", gw.improvement.stopsReduction],
+    ["Delay reduction", `${gw.improvement.delayReduction} s`],
+  ];
+  container.innerHTML =
+    '<div class="metric-list">' +
+    rows
+      .map(([label, value]) =>
+        label.startsWith("---")
+          ? `<div class="metric-row" style="background:transparent;padding:4px 0"><span class="metric-label" style="font-weight:700;color:var(--accent)">${label.replace(/-/g, "").trim()}</span></div>`
+          : `<div class="metric-row"><span class="metric-label">${label}</span><span class="metric-value">${value}</span></div>`
+      )
+      .join("") +
+    "</div>";
+}
+
+// --- Microsim tab ---
+
+function renderMicrosim() {
+  const sim = state.analysis.microsim;
+  renderMicrosimComparison(sim);
+  renderMicrosimChart(sim);
+  initSimCanvas();
+}
+
+function renderMicrosimComparison(sim) {
+  const container = document.getElementById("microsim-comparison");
+  const metrics = [
+    { name: "Avg Speed", unit: "km/h", before: sim.before.avgSpeedKmh, after: sim.after.avgSpeedKmh, delta: sim.delta.avgSpeedKmh, higherBetter: true },
+    { name: "Throughput", unit: "veh/hr", before: sim.before.throughputVehHr, after: sim.after.throughputVehHr, delta: sim.delta.throughputVehHr, higherBetter: true },
+    { name: "Total Stops", unit: "", before: sim.before.totalStops, after: sim.after.totalStops, delta: sim.delta.totalStops, higherBetter: false },
+    { name: "CO2 Total", unit: "g", before: sim.before.totalCO2Grams, after: sim.after.totalCO2Grams, delta: sim.delta.totalCO2Grams, higherBetter: false },
+    { name: "CO2/km", unit: "g/km", before: sim.before.co2GramsPerKm, after: sim.after.co2GramsPerKm, delta: sim.delta.co2GramsPerKm, higherBetter: false },
+    { name: "Ped Wait", unit: "s", before: sim.before.avgPedWaitSec, after: sim.after.avgPedWaitSec, delta: sim.delta.avgPedWaitSec, higherBetter: false },
+  ];
+
+  container.innerHTML =
+    '<div class="comparison-grid">' +
+    metrics
+      .map((m) => {
+        const improved = m.higherBetter ? m.delta > 0 : m.delta < 0;
+        const deltaClass = m.delta === 0 ? "" : improved ? "delta-good" : "delta-bad";
+        const deltaStr = m.delta > 0 ? `+${m.delta}` : `${m.delta}`;
+        return `<div class="comparison-card">
+          <div class="metric-name">${m.name}</div>
+          <div><span class="metric-before">${m.before}</span> -> <span class="metric-after">${m.after}</span> <span style="font-size:11px;color:var(--text-secondary)">${m.unit}</span></div>
+          <div class="metric-delta ${deltaClass}">${deltaStr}</div>
+        </div>`;
+      })
+      .join("") +
+    "</div>";
+}
+
+function renderMicrosimChart(sim) {
+  const container = document.getElementById("microsim-chart");
+  const metrics = [
+    { label: "Avg Speed (km/h)", before: sim.before.avgSpeedKmh, after: sim.after.avgSpeedKmh },
+    { label: "Throughput (veh/hr)", before: sim.before.throughputVehHr, after: sim.after.throughputVehHr },
+    { label: "CO2 (g)", before: sim.before.totalCO2Grams, after: sim.after.totalCO2Grams },
+  ];
+  const html = metrics
+    .map((m) => {
+      const max = Math.max(m.before, m.after, 1);
+      const beforePct = (m.before / max) * 100;
+      const afterPct = (m.after / max) * 100;
+      return `
+      <div style="margin-bottom:14px">
+        <div style="font-size:12px;color:var(--text-secondary);margin-bottom:4px">${m.label}</div>
+        <div class="bar-row">
+          <span class="bar-label">Before</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${beforePct}%;background:var(--chart-bar-2)"></div></div>
+          <span class="bar-value">${m.before}</span>
+        </div>
+        <div class="bar-row" style="margin-top:4px">
+          <span class="bar-label">After</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${afterPct}%;background:var(--chart-bar-1)"></div></div>
+          <span class="bar-value">${m.after}</span>
+        </div>
+      </div>`;
+    })
+    .join("");
+  container.innerHTML = html;
+}
+
+// --- Microsim canvas animation ---
+
+function initSimCanvas() {
+  const preset = getPreset(state.activePreset);
+  if (!preset) return;
+  const gw = preset.greenwave;
+  const ms = preset.microsim;
+
+  state.sim.corridor = createCorridor({
+    numCells: ms.numCells,
+    signalPositions: ms.signalPositions,
+    offsets: state.analysis.greenwave.optimized.offsets,
+    greens: gw.greens,
+    cycleLength: gw.cycleLength,
+    vMax: ms.vMax,
+    p: ms.p,
+    seed: ms.seed,
+  });
+  state.sim.rand = mulberry32(ms.seed);
+  state.sim.idCounter = { value: 1 };
+  state.sim.vehicles = [];
+  state.sim.step = 0;
+  drawSimCanvas();
+}
+
+function drawSimCanvas() {
+  const canvas = document.getElementById("microsim-canvas");
+  if (!canvas || !state.sim.corridor) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+  const corridor = state.sim.corridor;
+
+  const styles = getComputedStyle(document.documentElement);
+  const bgColor = styles.getPropertyValue("--surface-2").trim();
+  const roadColor = styles.getPropertyValue("--border").trim();
+  const textColor = styles.getPropertyValue("--text-secondary").trim();
+  const carColor = styles.getPropertyValue("--accent").trim();
+  const greenColor = styles.getPropertyValue("--green").trim();
+  const redColor = styles.getPropertyValue("--red").trim();
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, W, H);
+
+  const roadY = H / 2 - 20;
+  const roadH = 40;
+  const cellW = W / corridor.numCells;
+
+  // Road
+  ctx.fillStyle = roadColor;
+  ctx.globalAlpha = 0.3;
+  ctx.fillRect(0, roadY, W, roadH);
+  ctx.globalAlpha = 1;
+
+  // Lane markings
+  ctx.strokeStyle = roadColor;
+  ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  ctx.moveTo(0, roadY + roadH / 2);
+  ctx.lineTo(W, roadY + roadH / 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Signals
+  for (let i = 0; i < corridor.numSignals; i++) {
+    const x = corridor.signalPositions[i] * cellW;
+    const isGreen = isSignalGreen(corridor, i, state.sim.step);
+    ctx.fillStyle = isGreen ? greenColor : redColor;
+    ctx.fillRect(x - 2, roadY - 16, 4, 12);
+    ctx.beginPath();
+    ctx.arc(x, roadY - 20, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Vehicles
+  ctx.fillStyle = carColor;
+  for (const v of state.sim.vehicles) {
+    if (v.pos >= corridor.numCells) continue;
+    const x = v.pos * cellW;
+    const y = roadY + (v.id % 2 === 0 ? 8 : roadH - 18);
+    ctx.fillRect(x, y, Math.max(3, cellW * 0.8), 10);
+  }
+
+  // Step label
+  ctx.fillStyle = textColor;
+  ctx.font = "12px monospace";
+  ctx.fillText(`t=${state.sim.step}s  vehicles=${state.sim.vehicles.length}`, 10, 20);
+
+  const label = document.getElementById("sim-step-label");
+  if (label) label.textContent = `Step ${state.sim.step}`;
+}
+
+function simStep() {
+  if (!state.sim.corridor) return;
+  const preset = getPreset(state.activePreset);
+  const ms = preset.microsim;
+
+  state.sim.vehicles = spawnVehicles(
+    state.sim.corridor,
+    state.sim.vehicles,
+    ms.inflowProb,
+    state.sim.rand,
+    state.sim.idCounter
+  );
+  const { vehicles } = stepNaSch(state.sim.corridor, state.sim.vehicles, state.sim.step, state.sim.rand);
+  state.sim.vehicles = vehicles;
+  state.sim.step++;
+  drawSimCanvas();
+}
+
+function playSim() {
+  if (state.sim.playing) return;
+  state.sim.playing = true;
+  state.sim.timer = setInterval(simStep, 200);
+}
+
+function pauseSim() {
+  state.sim.playing = false;
+  if (state.sim.timer) {
+    clearInterval(state.sim.timer);
+    state.sim.timer = null;
+  }
+}
+
+function resetSim() {
+  pauseSim();
+  initSimCanvas();
+}
+
+// --- Safety tab ---
+
+function renderSafety() {
+  const safety = state.analysis.safety;
+
+  // Score
+  const scoreContainer = document.getElementById("safety-score");
+  const ratingClass =
+    safety.overallRating === "Safe"
+      ? "rating-safe"
+      : safety.overallRating === "Adequate"
+        ? "rating-adequate"
+        : safety.overallRating === "Needs Improvement"
+          ? "rating-needs"
+          : "rating-hazardous";
+  scoreContainer.innerHTML = `
+    <div class="safety-score-big ${ratingClass}">${safety.safetyScore}</div>
+    <div class="safety-rating ${ratingClass}">${safety.overallRating}</div>
+  `;
+
+  // Details
+  const details = document.getElementById("safety-details");
+  const mutcd = safety.mutcd;
+  const lpi = safety.lpi;
+  const conflicts = safety.conflicts;
+  const queue = safety.queue;
+
+  let html = '<div class="safety-detail-grid">';
+  html += `<div class="safety-detail"><div class="label">MUTCD Compliance</div><div class="value" style="color:${mutcd.compliant ? "var(--green)" : "var(--red)"}">${mutcd.compliant ? "Compliant" : "Non-compliant"}</div></div>`;
+  html += `<div class="safety-detail"><div class="label">Required FDW</div><div class="value">${mutcd.requiredFdw}s (provided: ${mutcd.providedFdw}s)</div></div>`;
+  html += `<div class="safety-detail"><div class="label">LPI Score</div><div class="value">${lpi.score}/100 (${lpi.rating})</div></div>`;
+  html += `<div class="safety-detail"><div class="label">Conflict Reduction</div><div class="value">${lpi.conflictReductionPct}%</div></div>`;
+  html += `<div class="safety-detail"><div class="label">Turning Conflicts/hr</div><div class="value">${conflicts.conflictsPerHr} (with LPI: ${conflicts.withLpiConflictsPerHr})</div></div>`;
+  html += `<div class="safety-detail"><div class="label">Exposure Index</div><div class="value">${conflicts.exposureIndex}/100</div></div>`;
+  if (queue) {
+    html += `<div class="safety-detail"><div class="label">Peak Queue</div><div class="value">${queue.maxQueueM}m / ${queue.storageLengthM}m storage</div></div>`;
+    html += `<div class="safety-detail"><div class="label">Queue Contained</div><div class="value" style="color:${queue.contained ? "var(--green)" : "var(--red)"}">${queue.contained ? "Yes" : `No (+${queue.spillbackM}m spillback)`}</div></div>`;
+  }
+  html += "</div>";
+  details.innerHTML = html;
+
+  // Recommendations
+  const recList = document.getElementById("safety-recommendations");
+  recList.innerHTML = safety.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
+}
+
+// ---------------------------------------------------------------------------
+// Export handlers
+// ---------------------------------------------------------------------------
+
+function initExportButtons() {
+  document.querySelectorAll("[data-export]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.getAttribute("data-export");
+      handleExport(kind);
+    });
+  });
+}
+
+function handleExport(kind) {
+  if (!state.analysis) return;
+  const a = state.analysis;
+  const presetName = a.preset.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+
+  switch (kind) {
+    case "timing-csv":
+      downloadFile(`${presetName}-timing.csv`, timingPlanToCSV(a.timingPlan), "text/csv");
+      break;
+    case "timing-html":
+      downloadFile(`${presetName}-timing-plan.html`, timingPlanToHTML(a.timingPlan, `Timing Plan: ${a.preset.name}`), "text/html");
+      break;
+    case "greenwave-csv":
+      downloadFile(`${presetName}-greenwave.csv`, greenwaveToCSV(a.greenwave), "text/csv");
+      break;
+    case "microsim-csv":
+      downloadFile(`${presetName}-microsim-before.csv`, microsimSummaryToCSV(a.microsim.before), "text/csv");
+      downloadFile(`${presetName}-microsim-after.csv`, microsimSummaryToCSV(a.microsim.after), "text/csv");
+      break;
+    case "full-json":
+      downloadFile(`${presetName}-analysis.json`, toJSON(a), "application/json");
+      break;
+    case "report-html":
+      downloadFile(`${presetName}-report.html`, corridorReportToHTML(a), "text/html");
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Guided Demo
+// ---------------------------------------------------------------------------
+
+const DEMO_STEPS = [
+  {
+    tab: "webster",
+    title: "Step 1: Webster Signal Timing",
+    text: "We start with the Webster optimal cycle length formula. The engine computes C_opt = (1.5L + 5) / (1 - Y), allocates green time proportional to critical flow ratios, and reports HCM Level of Service for each phase. Notice the delay breakdown: uniform delay (d1) plus overflow delay (d2).",
+  },
+  {
+    tab: "greenwave",
+    title: "Step 2: Green-Wave Progression",
+    text: "Next, the corridor offset optimizer. The time-space diagram shows vehicle trajectories through the corridor. Gray lines are the 'before' case with simultaneous signals; blue lines are after optimization. The green bands show when each signal is green. Optimized offsets let platoons ride the green wave.",
+  },
+  {
+    tab: "microsim",
+    title: "Step 3: Corridor Microsimulation",
+    text: "Now we run a seeded Nagel-Schreckenberg cellular automaton microsimulation. Every run is deterministic: same seed produces byte-identical telemetry. Press Play to watch vehicles navigate the corridor. The comparison shows before vs after: speed, throughput, stops, CO2 emissions, and pedestrian wait time.",
+  },
+  {
+    tab: "safety",
+    title: "Step 4: School-Zone Safety",
+    text: "Finally, the school-zone safety audit. We check MUTCD pedestrian clearance requirements (FDW = W / 1.07 m/s), evaluate Leading Pedestrian Interval benefits, quantify turning-vehicle conflict exposure, and verify peak queue containment. The recommendations panel suggests concrete improvements.",
+  },
+  {
+    tab: "webster",
+    title: "Demo Complete",
+    text: "That is the full SignalFlow workflow: Webster timing, green-wave optimization, deterministic microsimulation, and safety audit. Try different presets using the buttons at the top, toggle the theme, and export results as CSV, JSON, or printable reports. Everything runs offline with zero external dependencies.",
+  },
+];
+
+function initDemo() {
+  document.getElementById("demo-btn").addEventListener("click", () => {
+    state.demo.active = true;
+    state.demo.step = 0;
+    showDemoStep();
+  });
+}
+
+function showDemoStep() {
+  // Remove existing overlay
+  const existing = document.querySelector(".demo-overlay");
+  if (existing) existing.remove();
+
+  const step = DEMO_STEPS[state.demo.step];
+  switchTab(step.tab);
+
+  const overlay = document.createElement("div");
+  overlay.className = "demo-overlay";
+  const isLast = state.demo.step === DEMO_STEPS.length - 1;
+  overlay.innerHTML = `
+    <div class="demo-box">
+      <div class="demo-step-dots">
+        ${DEMO_STEPS.map((_, i) => `<span class="demo-dot ${i === state.demo.step ? "active" : ""}"></span>`).join("")}
+      </div>
+      <h3>${step.title}</h3>
+      <p>${step.text}</p>
+      <div class="demo-actions">
+        <button class="btn" id="demo-close" type="button">${isLast ? "Close" : "Skip"}</button>
+        ${isLast ? "" : '<button class="btn btn-accent" id="demo-next" type="button">Next</button>'}
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  document.getElementById("demo-close").addEventListener("click", () => {
+    overlay.remove();
+    state.demo.active = false;
+  });
+  const nextBtn = document.getElementById("demo-next");
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      state.demo.step++;
+      showDemoStep();
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Simulation controls
+// ---------------------------------------------------------------------------
+
+function initSimControls() {
+  document.getElementById("sim-play").addEventListener("click", playSim);
+  document.getElementById("sim-pause").addEventListener("click", pauseSim);
+  document.getElementById("sim-reset").addEventListener("click", resetSim);
+}
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+
+async function init() {
+  initTheme();
+  initTabs();
+  initPresets();
+  initExportButtons();
+  initDemo();
+  initSimControls();
+  document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+
+  await loadPreset(state.activePreset);
+}
+
+init();

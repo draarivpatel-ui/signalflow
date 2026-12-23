@@ -189,14 +189,15 @@ export function analyzeApproach({ q, s, g, C, T = 0.25 }) {
  * @param {object} params
  * @param {number} params.lostTimePerPhase - lost time per phase (s)
  * @param {object[]} params.phases - [{ name, q, s }] critical lane groups per phase
+ * @param {number} [params.fixedCycleLength] - override Webster optimal with a fixed cycle (s)
  * @returns {object} complete timing plan
  */
-export function intersectionTimingPlan({ lostTimePerPhase = 4, phases }) {
+export function intersectionTimingPlan({ lostTimePerPhase = 4, phases, fixedCycleLength }) {
   const numPhases = phases.length;
   const flowRatios = phases.map((p) => p.q / p.s);
   const Y = flowRatios.reduce((a, b) => a + b, 0);
   const cycle = websterCycle(lostTimePerPhase, numPhases, Y);
-  const C = cycle.cycleClamped;
+  const C = fixedCycleLength != null ? fixedCycleLength : cycle.cycleClamped;
   const totalLost = lostTimePerPhase * numPhases;
   const { greens, effectiveGreen } = allocateGreens(C, totalLost, flowRatios);
 

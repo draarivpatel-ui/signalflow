@@ -168,29 +168,65 @@ ${rows}
 }
 
 /**
- * Generate a full corridor report as HTML.
+ * Generate a full corridor report as HTML with clean human-readable sections.
  * @param {object} analysis - full preset analysis
  * @returns {string} HTML document string
  */
 export function corridorReportToHTML(analysis) {
   const { preset, timingPlan, greenwave: gw, microsim: sim, safety } = analysis;
+
+  const timingRows = timingPlan.phases
+    .map(
+      (p) => `      <tr>
+        <td>${escapeHtml(p.name)}</td>
+        <td>${p.q}</td>
+        <td>${p.s}</td>
+        <td>${p.g.toFixed(1)}</td>
+        <td>${p.capacity.toFixed(0)}</td>
+        <td>${p.X.toFixed(3)}</td>
+        <td>${p.delay.toFixed(1)}</td>
+        <td class="los-${p.los.toLowerCase()}">${p.los}</td>
+      </tr>`
+    )
+    .join("\n");
+
+  const offsetRows = gw.corridor.cumulativeDistances
+    .map(
+      (d, i) => `      <tr>
+        <td>Intersection ${i + 1}</td>
+        <td>${d}</td>
+        <td>${gw.before.offsets[i]}</td>
+        <td>${gw.optimized.offsets[i]}</td>
+      </tr>`
+    )
+    .join("\n");
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>SignalFlow Report: ${escapeHtml(preset.name)}</title>
 <style>
-  body { font-family: Georgia, serif; max-width: 960px; margin: 40px auto; color: #1a1a1a; line-height: 1.5; }
+  body { font-family: Georgia, serif; max-width: 960px; margin: 40px auto; color: #1a1a1a; line-height: 1.6; }
   h1 { border-bottom: 3px solid #1a1a1a; padding-bottom: 8px; }
-  h2 { margin-top: 32px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+  h2 { margin-top: 32px; border-bottom: 1px solid #ccc; padding-bottom: 4px; color: #1a1a1a; }
   table { width: 100%; border-collapse: collapse; margin: 12px 0; }
   th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: right; font-size: 14px; }
-  th { background: #f0f0f0; }
+  th { background: #f0f0f0; text-align: center; }
   td:first-child, th:first-child { text-align: left; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .card { border: 1px solid #ddd; padding: 12px; }
+  .los-a { background: #d4edda; } .los-b { background: #e2f0d9; }
+  .los-c { background: #fff3cd; } .los-d { background: #ffe5d0; }
+  .los-e { background: #f8d7da; } .los-f { background: #f5c6cb; font-weight: bold; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+  .card { border: 1px solid #ddd; padding: 14px 16px; border-radius: 6px; background: #fafafa; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .card .metric { display: flex; justify-content: space-between; padding: 3px 0; font-size: 14px; }
+  .card .metric .v { font-weight: 700; font-variant-numeric: tabular-nums; }
   .good { color: #166534; } .bad { color: #991b1b; }
-  @media print { body { margin: 0; } .grid { grid-template-columns: 1fr 1fr; } }
+  .summary-banner { background: #f0f0f0; border: 1px solid #ccc; padding: 12px 16px; border-radius: 6px; margin: 12px 0; font-size: 15px; }
+  ul { padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  @media print { body { margin: 0; } }
 </style>
 </head>
 <body>
@@ -198,33 +234,97 @@ export function corridorReportToHTML(analysis) {
 <p><strong>${escapeHtml(preset.name)}</strong></p>
 <p>${escapeHtml(preset.description)}</p>
 
-<h2>1. Signal Timing (Webster)</h2>
-<p>Cycle: ${timingPlan.cycleLength}s | LOS: ${timingPlan.intersectionLos} | Avg Delay: ${timingPlan.intersectionDelay}s/veh</p>
-${timingPlanToCSV(timingPlan)}
+<h2>1. Signal Timing (Webster Method)</h2>
+<div class="summary-banner">
+  Cycle Length: <strong>${timingPlan.cycleLength}s</strong> &nbsp;|&nbsp;
+  Effective Green: <strong>${timingPlan.effectiveGreen}s</strong> &nbsp;|&nbsp;
+  Lost Time: <strong>${timingPlan.totalLostTime}s</strong> &nbsp;|&nbsp;
+  Sum of Flow Ratios (Y): <strong>${timingPlan.Y}</strong> &nbsp;|&nbsp;
+  Intersection LOS: <strong>${timingPlan.intersectionLos}</strong>
+  (${timingPlan.intersectionDelay}s avg delay)
+  ${timingPlan.oversaturated ? ' &nbsp;<span class="bad"><strong>WARNING: Oversaturated (Y &gt;= 1)</strong></span>' : ""}
+</div>
+<table>
+  <thead>
+    <tr>
+      <th>Phase</th><th>Flow (veh/hr)</th><th>Sat Flow (veh/hr)</th>
+      <th>Green (s)</th><th>Capacity (veh/hr)</th><th>X</th>
+      <th>Delay (s/veh)</th><th>LOS</th>
+    </tr>
+  </thead>
+  <tbody>
+${timingRows}
+  </tbody>
+</table>
 
 <h2>2. Green-Wave Progression</h2>
 <div class="grid">
-  <div class="card"><strong>Before (simultaneous)</strong><br>
-    Bandwidth: ${gw.before.bandwidth}s | Avg stops: ${gw.before.avgStops} | Avg delay: ${gw.before.avgDelay}s</div>
-  <div class="card"><strong>After (optimized)</strong><br>
-    Bandwidth: ${gw.optimized.bandwidth}s | Avg stops: ${gw.optimized.avgStops} | Avg delay: ${gw.optimized.avgDelay}s</div>
+  <div class="card">
+    <h3>Before (Simultaneous Offsets)</h3>
+    <div class="metric"><span>Bandwidth</span><span class="v">${gw.before.bandwidth}s</span></div>
+    <div class="metric"><span>Efficiency</span><span class="v">${(gw.before.efficiency * 100).toFixed(1)}%</span></div>
+    <div class="metric"><span>Avg Stops per Vehicle</span><span class="v">${gw.before.avgStops}</span></div>
+    <div class="metric"><span>Avg Delay per Vehicle</span><span class="v">${gw.before.avgDelay}s</span></div>
+  </div>
+  <div class="card">
+    <h3>After (Optimized Offsets)</h3>
+    <div class="metric"><span>Bandwidth</span><span class="v good">${gw.optimized.bandwidth}s</span></div>
+    <div class="metric"><span>Efficiency</span><span class="v good">${(gw.optimized.efficiency * 100).toFixed(1)}%</span></div>
+    <div class="metric"><span>Avg Stops per Vehicle</span><span class="v good">${gw.optimized.avgStops}</span></div>
+    <div class="metric"><span>Avg Delay per Vehicle</span><span class="v good">${gw.optimized.avgDelay}s</span></div>
+  </div>
 </div>
+<table>
+  <thead>
+    <tr><th>Intersection</th><th>Distance (m)</th><th>Offset Before (s)</th><th>Offset Optimized (s)</th></tr>
+  </thead>
+  <tbody>
+${offsetRows}
+  </tbody>
+</table>
 
-<h2>3. Microsimulation (Seeded NaSch)</h2>
+<h2>3. Corridor Microsimulation (Seeded NaSch)</h2>
 <div class="grid">
-  <div class="card"><strong>Before</strong><br>
-    Speed: ${sim.before.avgSpeedKmh} km/h | Throughput: ${sim.before.throughputVehHr} veh/hr<br>
-    Stops: ${sim.before.totalStops} | CO2: ${sim.before.totalCO2Grams} g</div>
-  <div class="card"><strong>After</strong><br>
-    Speed: ${sim.after.avgSpeedKmh} km/h | Throughput: ${sim.after.throughputVehHr} veh/hr<br>
-    Stops: ${sim.after.totalStops} | CO2: ${sim.after.totalCO2Grams} g</div>
+  <div class="card">
+    <h3>Before (Uncoordinated)</h3>
+    <div class="metric"><span>Average Speed</span><span class="v">${sim.before.avgSpeedKmh} km/h</span></div>
+    <div class="metric"><span>Throughput</span><span class="v">${sim.before.throughputVehHr} veh/hr</span></div>
+    <div class="metric"><span>Total Stops</span><span class="v">${sim.before.totalStops}</span></div>
+    <div class="metric"><span>Total CO2</span><span class="v">${sim.before.totalCO2Grams} g</span></div>
+    <div class="metric"><span>CO2 per km</span><span class="v">${sim.before.co2GramsPerKm} g/km</span></div>
+    <div class="metric"><span>Avg Pedestrian Wait</span><span class="v">${sim.before.avgPedWaitSec}s</span></div>
+  </div>
+  <div class="card">
+    <h3>After (Optimized)</h3>
+    <div class="metric"><span>Average Speed</span><span class="v good">${sim.after.avgSpeedKmh} km/h</span></div>
+    <div class="metric"><span>Throughput</span><span class="v good">${sim.after.throughputVehHr} veh/hr</span></div>
+    <div class="metric"><span>Total Stops</span><span class="v good">${sim.after.totalStops}</span></div>
+    <div class="metric"><span>Total CO2</span><span class="v good">${sim.after.totalCO2Grams} g</span></div>
+    <div class="metric"><span>CO2 per km</span><span class="v good">${sim.after.co2GramsPerKm} g/km</span></div>
+    <div class="metric"><span>Avg Pedestrian Wait</span><span class="v good">${sim.after.avgPedWaitSec}s</span></div>
+  </div>
 </div>
 
-<h2>4. School-Zone Safety</h2>
-<p>Safety Score: ${safety.safetyScore}/100 (${safety.overallRating})</p>
-<p>MUTCD Compliant: ${safety.mutcd.compliant ? "Yes" : "No"} |
-   LPI Score: ${safety.lpi.score} (${safety.lpi.rating}) |
-   Conflict Reduction: ${safety.lpi.conflictReductionPct}%</p>
+<h2>4. School-Zone Safety Audit</h2>
+<div class="summary-banner">
+  Safety Score: <strong>${safety.safetyScore}/100</strong> (${safety.overallRating}) &nbsp;|&nbsp;
+  MUTCD Compliant: <strong>${safety.mutcd.compliant ? "Yes" : "No"}</strong> &nbsp;|&nbsp;
+  LPI Score: <strong>${safety.lpi.score}</strong> (${safety.lpi.rating}) &nbsp;|&nbsp;
+  Conflict Reduction: <strong>${safety.lpi.conflictReductionPct}%</strong>
+</div>
+<table>
+  <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+  <tbody>
+    <tr><td>Crossing Width</td><td>${safety.crossingWidthM} m</td></tr>
+    <tr><td>Required FDW (MUTCD)</td><td>${safety.mutcd.requiredFdw}s</td></tr>
+    <tr><td>Provided FDW</td><td>${safety.mutcd.providedFdw}s</td></tr>
+    <tr><td>Turning Conflicts per Hour (base)</td><td>${safety.conflicts.conflictsPerHr}</td></tr>
+    <tr><td>Turning Conflicts per Hour (with LPI)</td><td>${safety.conflicts.withLpiConflictsPerHr}</td></tr>
+    ${safety.queue ? `<tr><td>Peak Queue</td><td>${safety.queue.maxQueueM}m / ${safety.queue.storageLengthM}m storage</td></tr>
+    <tr><td>Queue Contained</td><td>${safety.queue.contained ? "Yes" : `No (+${safety.queue.spillbackM}m spillback)`}</td></tr>` : ""}
+  </tbody>
+</table>
+<h3>Recommendations</h3>
 <ul>
 ${safety.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join("\n")}
 </ul>

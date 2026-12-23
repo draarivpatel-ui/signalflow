@@ -11,12 +11,40 @@ import { mulberry32, clamp, round } from "./rng.js";
  *  - live metrics: avg speed, throughput (veh/hr), total stops,
  *    idle CO2 emissions (g/km + idle g/s), pedestrian crossing wait time
  *
- * Same seed -> byte-identical telemetry. Zero unseeded randomness.
+ * Two independent seeded RNG streams (arrivals vs dawdling) ensure that
+ * before/after timing-plan comparisons simulate the EXACT same vehicles
+ * arriving at the EXACT same times. Same seed -> byte-identical telemetry.
+ * Zero unseeded randomness.
  */
 
 export const CELL_LENGTH_M = 7.5; // meters per cell (standard NaSch)
-export const V_MAX_DEFAULT = 5; // cells/tick (approx 27 m/s at 1s ticks... scaled)
+export const V_MAX_DEFAULT = 5; // cells/tick
 export const DEFAULT_DAWDLE_P = 0.3;
+export const IDLE_CO2_GRAMS_PER_SEC = 0.8; // EPA: ~0.3 gal/hr idling ~= 0.8 g/s CO2
+export const MOVING_CO2_GRAMS_PER_KM = 150; // simplified fleet-average rate
+
+/**
+ * Convert a speed in m/s to NaSch cells/tick (1 tick = 1 s).
+ * @param {number} speedMs - speed in meters per second
+ * @returns {number} cells per tick
+ */
+export function speedToCellsPerTick(speedMs) {
+  return speedMs / CELL_LENGTH_M;
+}
+
+/**
+ * Derive two independent RNG streams from a base seed.
+ * Stream A drives vehicle arrivals; stream B drives random dawdling.
+ * @param {number} seed
+ * @returns {{ arrivalRand: Function, dawdleRand: Function }}
+ */
+export function deriveRngStreams(seed) {
+  const s = (seed >>> 0) || 1;
+  return {
+    arrivalRand: mulberry32(s),
+    dawdleRand: mulberry32((s ^ 0x9e3779b9) >>> 0),
+  };
+}
 
 /**
  * Create a road corridor with multiple signalized intersections.
@@ -208,9 +236,11 @@ export function stepNaSch(corridor, vehicles, t, rand) {
  */
 export function spawnVehicles(corridor, existingVehicles, inflowProb, rand, nextId) {
   const vehicles = [...existingVehicles];
-  // Check if cell 0 is occupied
+  // Always consume exactly one RNG value per call so the arrival stream
+  // advances identically across before/after runs regardless of occupancy.
+  const draw = rand();
   const cell0Occupied = vehicles.some((v) => v.pos === 0);
-  if (!cell0Occupied && rand() < inflowProb) {
+  if (!cell0Occupied && draw < inflowProb) {
     vehicles.push({
       id: nextId.value++,
       pos: 0,
@@ -233,9 +263,23 @@ export function spawnVehicles(corridor, existingVehicles, inflowProb, rand, next
  * @returns {{ telemetry: object[], summary: object }}
  */
 export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
-  const rand = mulberry32(corridor.seed);
+  // Two independent RNG streams: arrivals and dawdling never share state.
+  // Arrival times are pre-computed from the arrival stream before the sim
+  // starts, guaranteeing before/after runs see the EXACT same vehicles at
+  // the EXACT same schedule times regardless of corridor dynamics.
+  const { arrivalRand, dawdleRand } = deriveRngStreams(corridor.seed);
+
+  // Pre-compute arrival schedule: one RNG draw per timestep.
+  const arrivalSchedule = new Array(steps).fill(false);
+  let totalScheduled = 0;
+  for (let t = 0; t < steps; t++) {
+    arrivalSchedule[t] = arrivalRand() < inflowProb;
+    if (arrivalSchedule[t]) totalScheduled++;
+  }
+
   const idCounter = { value: 1 };
   let vehicles = [];
+  let pendingSpawn = false;
 
   const telemetry = [];
   let totalExited = 0;
@@ -247,11 +291,23 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
   let pedWaitCount = 0;
 
   for (let t = 0; t < steps; t++) {
-    // Spawn new vehicles
-    vehicles = spawnVehicles(corridor, vehicles, inflowProb, rand, idCounter);
+    // Spawn: if schedule says arrive and cell 0 is free, spawn now.
+    // If cell 0 is occupied, hold a pending spawn until it frees.
+    if (arrivalSchedule[t]) pendingSpawn = true;
+    if (pendingSpawn && !vehicles.some((v) => v.pos === 0)) {
+      vehicles.push({
+        id: idCounter.value++,
+        pos: 0,
+        vel: 0,
+        stopped: true,
+        waitTime: 0,
+        totalWait: 0,
+      });
+      pendingSpawn = false;
+    }
 
-    // Step simulation
-    const { vehicles: newVehicles, metrics } = stepNaSch(corridor, vehicles, t, rand);
+    // Step simulation (dawdle stream only)
+    const { vehicles: newVehicles, metrics } = stepNaSch(corridor, vehicles, t, dawdleRand);
     vehicles = newVehicles;
     totalExited += metrics.exited;
 
@@ -261,13 +317,13 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
       totalStoppedSteps += metrics.stopped;
       totalSpeedSum += metrics.avgSpeed * (vehicles.length + metrics.exited);
 
-      // Pedestrian wait: at each red signal, peds wait. Estimate as
-      // average red time remaining across signals weighted by ped demand.
+      // Pedestrian wait: when a signal is red, peds wait for the remaining
+      // red time. Red remaining = C - phase (phase >= green when red).
       for (let s = 0; s < corridor.numSignals; s++) {
         if (!isSignalGreen(corridor, s, t)) {
           const C = corridor.cycleLength;
           const phase = (((t - corridor.offsets[s]) % C) + C) % C;
-          const redRemaining = C - phase - corridor.greens[s];
+          const redRemaining = C - phase;
           if (redRemaining > 0) {
             pedWaitSum += redRemaining;
             pedWaitCount++;
@@ -296,16 +352,14 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
   const avgPedWait = pedWaitCount > 0 ? pedWaitSum / pedWaitCount : 0;
 
   // CO2 emissions model:
-  // - Moving: base rate ~ 150 g/km at avg speed (simplified)
-  // - Idle: ~ 2.5 g/s per stopped vehicle (typical idle emission)
-  const idleGramsPerSec = 2.5;
-  const movingGramsPerKm = 150;
+  // - Moving: ~150 g/km fleet-average rate (simplified)
+  // - Idle: ~0.8 g/s per stopped vehicle (EPA: ~0.3 gal/hr idling)
   const totalIdleSeconds = totalStoppedSteps;
-  const idleCO2Grams = totalIdleSeconds * idleGramsPerSec;
+  const idleCO2Grams = totalIdleSeconds * IDLE_CO2_GRAMS_PER_SEC;
   // Distance traveled: sum of all velocity * cell length
   const totalDistanceM = totalSpeedSum * CELL_LENGTH_M;
   const totalDistanceKm = totalDistanceM / 1000;
-  const movingCO2Grams = totalDistanceKm * movingGramsPerKm;
+  const movingCO2Grams = totalDistanceKm * MOVING_CO2_GRAMS_PER_KM;
   const totalCO2Grams = idleCO2Grams + movingCO2Grams;
   const co2PerKm = totalDistanceKm > 0 ? totalCO2Grams / totalDistanceKm : 0;
 
@@ -313,6 +367,7 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
     steps,
     warmupSteps,
     activeSteps,
+    totalScheduledArrivals: totalScheduled,
     totalVehiclesSpawned: idCounter.value - 1,
     totalExited,
     avgSpeedKmh: round(avgSpeedKmh, 2),

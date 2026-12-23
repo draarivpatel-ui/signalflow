@@ -78,10 +78,14 @@ export function checkMutcdCompliance(crossingWidthM, walkSec, fdwSec, pedSpeedMs
  * A Leading Pedestrian Interval gives pedestrians a 3-7 s head start
  * before parallel traffic gets a green, reducing turning-vehicle conflicts.
  *
- * Score model (0-100):
- *  - Base benefit scales with LPI duration (capped at 7 s)
- *  - Reduced by turning volume (more turning vehicles = more benefit potential)
- *  - Reduced by crossing width (wider crossings need more time)
+ * Score model (0-100), monotonically DECREASING in turning volume:
+ *  - Base 30 points (neutral starting point)
+ *  - LPI duration benefit: up to +40 for a full 7 s LPI
+ *  - Low turning volume benefit: up to +20 for zero turning vehicles,
+ *    decreasing linearly to 0 at 400+ veh/hr (more turning traffic =
+ *    more conflict exposure = lower score)
+ *  - Short crossing benefit: up to +10 for narrow (8 m) crossings,
+ *    decreasing to 0 at 25 m+
  *
  * @param {object} params
  * @param {number} params.lpiSec - LPI duration (s), 3-7
@@ -92,23 +96,21 @@ export function checkMutcdCompliance(crossingWidthM, walkSec, fdwSec, pedSpeedMs
  */
 export function lpiConflictScore({ lpiSec, turningVehiclesPerHr, crossingWidthM, pedVolumePerHr }) {
   const lpi = clamp(lpiSec, 0, LPI_MAX);
-  if (lpi < LPI_MIN && lpi > 0) {
-    // Below recommended minimum but still provides some benefit
-  }
 
-  // Base score from LPI duration: 0s = 0, 7s = 70 points
-  const durationScore = (lpi / LPI_MAX) * 70;
+  // Base score: neutral starting point
+  const baseScore = 30;
 
-  // Turning conflict exposure factor: more turning vehicles -> higher potential benefit
-  // Normalized: 0 turning veh = no benefit needed, 200+ veh/hr = full benefit
-  const turningFactor = clamp(turningVehiclesPerHr / 200, 0, 1);
-  const exposureScore = turningFactor * 20;
+  // LPI duration benefit: 0s = 0, 7s = +40
+  const durationBenefit = (lpi / LPI_MAX) * 40;
 
-  // Pedestrian volume factor: more peds -> more benefit
-  const pedFactor = clamp(pedVolumePerHr / 500, 0, 1);
-  const pedScore = pedFactor * 10;
+  // Turning volume penalty: 0 veh/hr = +20 (safe), 400+ veh/hr = 0 (hazardous).
+  // MONOTONIC: more turning vehicles always lowers (never raises) the score.
+  const turningBenefit = (1 - clamp(turningVehiclesPerHr / 400, 0, 1)) * 20;
 
-  const rawScore = durationScore + exposureScore + pedScore;
+  // Crossing width penalty: 8m = +10 (short, safe), 25m+ = 0 (long, exposed)
+  const crossingBenefit = (1 - clamp((crossingWidthM - 8) / 17, 0, 1)) * 10;
+
+  const rawScore = baseScore + durationBenefit + turningBenefit + crossingBenefit;
   const score = clamp(rawScore, 0, 100);
 
   // Conflict reduction percentage: LPI of 4s typically reduces ped-vehicle
@@ -266,10 +268,13 @@ export function schoolZoneSafetyAudit(params) {
   }
 
   // Overall safety score (0-100)
+  // Uses RESIDUAL (post-LPI) conflict exposure: the LPI is already in place,
+  // so the remaining conflict risk after mitigation is what matters.
+  const residualExposureIndex = clamp((conflicts.withLpiConflictsPerHr / 50) * 100, 0, 100);
   let safetyScore = 0;
   safetyScore += mutcd.compliant ? 30 : Math.max(0, 30 - mutcd.shortfallSec * 3);
   safetyScore += lpi.score * 0.4; // up to 40 points
-  safetyScore += Math.max(0, 30 - conflicts.exposureIndex * 0.3); // up to 30 points
+  safetyScore += Math.max(0, 30 - residualExposureIndex * 0.3); // up to 30 points
   safetyScore = clamp(safetyScore, 0, 100);
 
   let overallRating;

@@ -323,27 +323,87 @@ tbody tr:hover { background: var(--surface-2); }
 .metric-row .metric-label { color: var(--text-secondary); }
 .metric-row .metric-value { font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Guided demo overlay */
+/* Guided demo: docked non-blocking bar at the bottom of the viewport.
+   Does NOT cover page content - judges can click Play during Step 3. */
 .demo-overlay {
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  bottom: 0;
+  left: 0;
+  right: 0;
   z-index: 100;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 16px 16px;
 }
 .demo-box {
+  pointer-events: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 28px;
-  max-width: 480px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  padding: 16px 20px;
+  max-width: 720px;
+  width: 100%;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
-.demo-box h3 { margin: 0 0 8px; font-size: 18px; }
-.demo-box p { margin: 0 0 20px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
-.demo-box .demo-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.demo-step-dots { display: flex; gap: 6px; margin-bottom: 16px; }
+.demo-box .demo-content { flex: 1; min-width: 0; }
+.demo-box h3 { margin: 0 0 4px; font-size: 15px; }
+.demo-box p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.demo-box .demo-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.demo-step-dots { display: flex; gap: 6px; margin-bottom: 8px; }
 .demo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
 .demo-dot.active { background: var(--accent); }
+
+/* Workbench controls */
+.workbench-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.workbench-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.workbench-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.workbench-control input[type="range"] {
+  width: 100px;
+  accent-color: var(--accent);
+}
+.workbench-control input[type="number"] {
+  width: 60px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+}
+.workbench-control select {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+}
+.workbench-control .control-value {
+  font-weight: 700;
+  color: var(--text);
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.workbench-reset {
+  padding: 4px 10px;
+  font-size: 12px;
+}

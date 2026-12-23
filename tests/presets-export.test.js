@@ -54,20 +54,62 @@ test("PRESETS: greenwave configs are valid (3-6 intersections)", () => {
   }
 });
 
-test("PRESETS: microsim signal positions match intersection count", () => {
+test("PRESETS: derived microsim signal positions match intersection count", async () => {
+  const { deriveMicrosimCorridor } = await import("../src/engine/presets.js");
+  const { intersectionTimingPlan } = await import("../src/engine/webster.js");
   for (const [id, p] of Object.entries(PRESETS)) {
+    const C = intersectionTimingPlan(p.webster).cycleLength;
+    const geo = deriveMicrosimCorridor(p, C);
     assert.equal(
-      p.microsim.signalPositions.length,
+      geo.signalPositions.length,
       p.greenwave.numIntersections,
       `${id}: signal count mismatch`
     );
   }
 });
 
-test("PRESETS: microsim signal positions within numCells", () => {
+test("PRESETS: derived microsim signal positions within numCells", async () => {
+  const { deriveMicrosimCorridor } = await import("../src/engine/presets.js");
+  const { intersectionTimingPlan } = await import("../src/engine/webster.js");
   for (const [id, p] of Object.entries(PRESETS)) {
-    for (const pos of p.microsim.signalPositions) {
-      assert.ok(pos >= 0 && pos < p.microsim.numCells, `${id}: signal at ${pos} out of range`);
+    const C = intersectionTimingPlan(p.webster).cycleLength;
+    const geo = deriveMicrosimCorridor(p, C);
+    for (const pos of geo.signalPositions) {
+      assert.ok(pos >= 0 && pos < geo.numCells, `${id}: signal at ${pos} out of range [0, ${geo.numCells})`);
+    }
+  }
+});
+
+test("PRESETS: derived microsim vMax matches greenwave cruise speed", async () => {
+  const { deriveMicrosimCorridor } = await import("../src/engine/presets.js");
+  const { intersectionTimingPlan } = await import("../src/engine/webster.js");
+  const { CELL_LENGTH_M } = await import("../src/engine/microsim.js");
+  for (const [id, p] of Object.entries(PRESETS)) {
+    const C = intersectionTimingPlan(p.webster).cycleLength;
+    const geo = deriveMicrosimCorridor(p, C);
+    const expectedVMax = p.greenwave.cruiseSpeed / CELL_LENGTH_M;
+    assert.ok(
+      Math.abs(geo.vMax - expectedVMax) < 0.001,
+      `${id}: vMax ${geo.vMax} != expected ${expectedVMax}`
+    );
+  }
+});
+
+test("PRESETS: derived microsim signal spacing matches greenwave spacing", async () => {
+  const { deriveMicrosimCorridor } = await import("../src/engine/presets.js");
+  const { intersectionTimingPlan } = await import("../src/engine/webster.js");
+  const { CELL_LENGTH_M } = await import("../src/engine/microsim.js");
+  for (const [id, p] of Object.entries(PRESETS)) {
+    const C = intersectionTimingPlan(p.webster).cycleLength;
+    const geo = deriveMicrosimCorridor(p, C);
+    for (let k = 1; k < geo.signalPositions.length; k++) {
+      const cellSpacing = geo.signalPositions[k] - geo.signalPositions[k - 1];
+      const meterSpacing = cellSpacing * CELL_LENGTH_M;
+      const expected = p.greenwave.spacings[k - 1];
+      assert.ok(
+        Math.abs(meterSpacing - expected) <= CELL_LENGTH_M,
+        `${id}: spacing ${k} is ${meterSpacing}m, expected ~${expected}m`
+      );
     }
   }
 });

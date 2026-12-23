@@ -67,6 +67,7 @@ import {
   getPreset,
   listPresets,
   analyzePreset,
+  deriveMicrosimCorridor,
 } from "../src/engine/presets.js";
 import {
   toCSV,
@@ -89,6 +90,12 @@ const state = {
   activeTab: "webster",
   activePreset: "downtown-greenwave",
   analysis: null,
+  workbench: {
+    volumeScale: 1.0, // 0.5 - 1.5
+    cruiseSpeedMph: null, // null = use preset default
+    spacingScale: 1.0, // 0.5 - 2.0
+    lpiSec: null, // null = use preset default
+  },
   sim: {
     playing: false,
     step: 0,
@@ -182,12 +189,178 @@ function initPresets() {
 
 async function loadPreset(id) {
   state.activePreset = id;
+  // Reset workbench overrides when switching presets.
+  state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null };
   document.querySelectorAll(".preset-btn").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-preset") === id);
   });
-  state.analysis = await analyzePreset(id);
-  renderAll();
+  syncWorkbenchFromPreset();
+  await rerunAnalysis();
   resetSim();
+}
+
+/**
+ * Build a modified preset from the base preset + workbench overrides,
+ * then run the full analysis pipeline on it.
+ */
+async function rerunAnalysis() {
+  const base = getPreset(state.activePreset);
+  if (!base) return;
+  const wb = state.workbench;
+
+  // Clone the preset and apply workbench overrides.
+  const modified = JSON.parse(JSON.stringify(base));
+
+  // Volume scaling: scale all Webster phase flows.
+  if (wb.volumeScale !== 1.0) {
+    for (const phase of modified.webster.phases) {
+      phase.q = Math.round(phase.q * wb.volumeScale);
+    }
+  }
+
+  // Cruise speed override (mph -> m/s).
+  if (wb.cruiseSpeedMph != null) {
+    modified.greenwave.cruiseSpeed = wb.cruiseSpeedMph * 0.44704;
+  }
+
+  // Signal spacing scaling.
+  if (wb.spacingScale !== 1.0) {
+    modified.greenwave.spacings = modified.greenwave.spacings.map((s) =>
+      Math.round(s * wb.spacingScale)
+    );
+  }
+
+  // LPI override.
+  if (wb.lpiSec != null) {
+    modified.safety.lpiSec = wb.lpiSec;
+  }
+
+  // Run the full pipeline on the modified preset.
+  const webster = await import("../src/engine/webster.js");
+  const greenwave = await import("../src/engine/greenwave.js");
+  const microsim = await import("../src/engine/microsim.js");
+  const safety = await import("../src/engine/safety.js");
+
+  const timingPlan = webster.intersectionTimingPlan(modified.webster);
+  const C = timingPlan.cycleLength;
+
+  const gwCfg = {
+    numIntersections: modified.greenwave.numIntersections,
+    spacings: modified.greenwave.spacings,
+    cruiseSpeed: modified.greenwave.cruiseSpeed,
+    cycleLength: C,
+  };
+  const gwAnalysis = greenwave.analyzeGreenWave(gwCfg, modified.greenwave.greens);
+
+  const corridorGeometry = deriveMicrosimCorridor(modified, C);
+  const baseCorridor = {
+    numCells: corridorGeometry.numCells,
+    signalPositions: corridorGeometry.signalPositions,
+    cycleLength: C,
+    vMax: corridorGeometry.vMax,
+    p: modified.microsim.p,
+    seed: modified.microsim.seed,
+  };
+  const beforeTiming = {
+    offsets: new Array(modified.greenwave.numIntersections).fill(0),
+    greens: modified.greenwave.greens,
+  };
+  const afterTiming = {
+    offsets: gwAnalysis.optimized.offsets,
+    greens: modified.greenwave.greens,
+  };
+  const simComparison = microsim.compareTimingPlans(baseCorridor, beforeTiming, afterTiming, {
+    steps: modified.microsim.steps,
+    inflowProb: modified.microsim.inflowProb,
+    warmupSteps: modified.microsim.warmupSteps,
+  });
+
+  const safetyAudit = safety.schoolZoneSafetyAudit(modified.safety);
+
+  state.analysis = {
+    preset: { id: modified.id, name: modified.name, description: modified.description },
+    timingPlan,
+    greenwave: gwAnalysis,
+    microsim: simComparison,
+    safety: safetyAudit,
+    corridorGeometry,
+    modifiedPreset: modified,
+  };
+  renderAll();
+}
+
+// ---------------------------------------------------------------------------
+// Workbench controls
+// ---------------------------------------------------------------------------
+
+function initWorkbench() {
+  const volumeSlider = document.getElementById("wb-volume-scale");
+  const volumeValue = document.getElementById("wb-volume-value");
+  const speedSlider = document.getElementById("wb-cruise-speed");
+  const speedValue = document.getElementById("wb-speed-value");
+  const spacingSlider = document.getElementById("wb-spacing-scale");
+  const spacingValue = document.getElementById("wb-spacing-value");
+  const lpiSelect = document.getElementById("wb-lpi");
+  const resetBtn = document.getElementById("wb-reset");
+
+  // Initialize from preset defaults.
+  syncWorkbenchFromPreset();
+
+  volumeSlider.addEventListener("input", () => {
+    state.workbench.volumeScale = Number(volumeSlider.value) / 100;
+    volumeValue.textContent = `${volumeSlider.value}%`;
+    rerunAnalysis();
+  });
+
+  speedSlider.addEventListener("input", () => {
+    state.workbench.cruiseSpeedMph = Number(speedSlider.value);
+    speedValue.textContent = `${speedSlider.value} mph`;
+    rerunAnalysis();
+  });
+
+  spacingSlider.addEventListener("input", () => {
+    state.workbench.spacingScale = Number(spacingSlider.value) / 100;
+    spacingValue.textContent = `${spacingSlider.value}%`;
+    rerunAnalysis();
+  });
+
+  lpiSelect.addEventListener("change", () => {
+    state.workbench.lpiSec = Number(lpiSelect.value);
+    rerunAnalysis();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null };
+    syncWorkbenchFromPreset();
+    rerunAnalysis();
+  });
+}
+
+function syncWorkbenchFromPreset() {
+  const preset = getPreset(state.activePreset);
+  if (!preset) return;
+  const wb = state.workbench;
+
+  const volumeSlider = document.getElementById("wb-volume-scale");
+  const volumeValue = document.getElementById("wb-volume-value");
+  volumeSlider.value = String(Math.round(wb.volumeScale * 100));
+  volumeValue.textContent = `${volumeSlider.value}%`;
+
+  const speedSlider = document.getElementById("wb-cruise-speed");
+  const speedValue = document.getElementById("wb-speed-value");
+  const defaultMph = Math.round(preset.greenwave.cruiseSpeed * 2.23694);
+  const mph = wb.cruiseSpeedMph != null ? wb.cruiseSpeedMph : defaultMph;
+  speedSlider.value = String(mph);
+  speedValue.textContent = `${mph} mph`;
+
+  const spacingSlider = document.getElementById("wb-spacing-scale");
+  const spacingValue = document.getElementById("wb-spacing-value");
+  spacingSlider.value = String(Math.round(wb.spacingScale * 100));
+  spacingValue.textContent = `${spacingSlider.value}%`;
+
+  const lpiSelect = document.getElementById("wb-lpi");
+  const lpi = wb.lpiSec != null ? wb.lpiSec : preset.safety.lpiSec;
+  lpiSelect.value = String(lpi);
 }
 
 // ---------------------------------------------------------------------------
@@ -310,8 +483,11 @@ function renderTimeSpaceDiagram(gw) {
   // Background
   svgParts.push(`<rect x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="var(--surface-2)" stroke="var(--border)"/>`);
 
-  // Green bands at each intersection
-  const greens = state.analysis.preset ? getPreset(state.activePreset).greenwave.greens : [];
+  // Green bands at each intersection. Use the modified preset's greens
+  // (reflecting workbench overrides) when available.
+  const greens = state.analysis.modifiedPreset
+    ? state.analysis.modifiedPreset.greenwave.greens
+    : getPreset(state.activePreset).greenwave.greens;
   const offsetsBefore = gw.before.offsets;
   const offsetsAfter = gw.optimized.offsets;
 
@@ -319,16 +495,38 @@ function renderTimeSpaceDiagram(gw) {
     const x = xScale(corridor.cumulativeDistances[k]);
     const g = greens[k] || C / 2;
 
-    // Draw green bands for "after" offsets across 3 cycles
-    for (let cycle = 0; cycle < 3; cycle++) {
-      const startT = offsetsAfter[k] + cycle * C;
-      const endT = startT + g;
-      if (startT < tMax) {
-        const y1 = yScale(Math.max(0, startT));
-        const y2 = yScale(Math.min(tMax, endT));
-        svgParts.push(
-          `<rect x="${x - 4}" y="${y1}" width="8" height="${Math.max(1, y2 - y1)}" fill="var(--green)" opacity="0.55" rx="2"/>`
-        );
+    // Draw green bands for "after" offsets across enough cycles to cover tMax.
+    // Handle wrap-around: a green interval [startT, startT+g) that crosses a
+    // cycle boundary is split into two visible segments.
+    const numCycles = Math.ceil(tMax / C) + 1;
+    for (let cycle = 0; cycle < numCycles; cycle++) {
+      const baseT = offsetsAfter[k] + cycle * C;
+      const endT = baseT + g;
+      // Segment 1: [baseT, min(endT, (cycle+1)*C))
+      const seg1Start = baseT;
+      const seg1End = Math.min(endT, (cycle + 1) * C);
+      if (seg1Start < tMax && seg1End > 0) {
+        const y1 = yScale(Math.max(0, seg1Start));
+        const y2 = yScale(Math.min(tMax, seg1End));
+        if (y2 > y1) {
+          svgParts.push(
+            `<rect x="${x - 4}" y="${y1}" width="8" height="${Math.max(1, y2 - y1)}" fill="var(--green)" opacity="0.55" rx="2"/>`
+          );
+        }
+      }
+      // Segment 2 (wrap-around): [cycle*C, endT - C) if endT > (cycle+1)*C
+      if (endT > (cycle + 1) * C) {
+        const seg2Start = (cycle + 1) * C;
+        const seg2End = endT;
+        if (seg2Start < tMax) {
+          const y1 = yScale(Math.max(0, seg2Start));
+          const y2 = yScale(Math.min(tMax, seg2End));
+          if (y2 > y1) {
+            svgParts.push(
+              `<rect x="${x - 4}" y="${y1}" width="8" height="${Math.max(1, y2 - y1)}" fill="var(--green)" opacity="0.55" rx="2"/>`
+            );
+          }
+        }
       }
     }
 
@@ -506,22 +704,23 @@ function renderMicrosimChart(sim) {
 // --- Microsim canvas animation ---
 
 function initSimCanvas() {
-  const preset = getPreset(state.activePreset);
-  if (!preset) return;
-  const gw = preset.greenwave;
-  const ms = preset.microsim;
+  if (!state.analysis) return;
+  const modified = state.analysis.modifiedPreset || getPreset(state.activePreset);
+  if (!modified) return;
+  const geo = state.analysis.corridorGeometry;
+  if (!geo) return;
 
   state.sim.corridor = createCorridor({
-    numCells: ms.numCells,
-    signalPositions: ms.signalPositions,
+    numCells: geo.numCells,
+    signalPositions: geo.signalPositions,
     offsets: state.analysis.greenwave.optimized.offsets,
-    greens: gw.greens,
-    cycleLength: gw.cycleLength,
-    vMax: ms.vMax,
-    p: ms.p,
-    seed: ms.seed,
+    greens: modified.greenwave.greens,
+    cycleLength: geo.cycleLength,
+    vMax: geo.vMax,
+    p: modified.microsim.p,
+    seed: modified.microsim.seed,
   });
-  state.sim.rand = mulberry32(ms.seed);
+  state.sim.rand = mulberry32(modified.microsim.seed);
   state.sim.idCounter = { value: 1 };
   state.sim.vehicles = [];
   state.sim.step = 0;
@@ -598,8 +797,9 @@ function drawSimCanvas() {
 
 function simStep() {
   if (!state.sim.corridor) return;
-  const preset = getPreset(state.activePreset);
-  const ms = preset.microsim;
+  const modified = state.analysis?.modifiedPreset || getPreset(state.activePreset);
+  if (!modified) return;
+  const ms = modified.microsim;
 
   state.sim.vehicles = spawnVehicles(
     state.sim.corridor,
@@ -773,11 +973,13 @@ function showDemoStep() {
   const isLast = state.demo.step === DEMO_STEPS.length - 1;
   overlay.innerHTML = `
     <div class="demo-box">
-      <div class="demo-step-dots">
-        ${DEMO_STEPS.map((_, i) => `<span class="demo-dot ${i === state.demo.step ? "active" : ""}"></span>`).join("")}
+      <div class="demo-content">
+        <div class="demo-step-dots">
+          ${DEMO_STEPS.map((_, i) => `<span class="demo-dot ${i === state.demo.step ? "active" : ""}"></span>`).join("")}
+        </div>
+        <h3>${step.title}</h3>
+        <p>${step.text}</p>
       </div>
-      <h3>${step.title}</h3>
-      <p>${step.text}</p>
       <div class="demo-actions">
         <button class="btn" id="demo-close" type="button">${isLast ? "Close" : "Skip"}</button>
         ${isLast ? "" : '<button class="btn btn-accent" id="demo-next" type="button">Next</button>'}
@@ -816,6 +1018,7 @@ async function init() {
   initTheme();
   initTabs();
   initPresets();
+  initWorkbench();
   initExportButtons();
   initDemo();
   initSimControls();

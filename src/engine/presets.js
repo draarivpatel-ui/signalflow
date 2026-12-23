@@ -1,6 +1,14 @@
+import { CELL_LENGTH_M, speedToCellsPerTick } from "./microsim.js";
+
 /**
  * Realistic urban presets for SignalFlow.
  * Four presets covering common urban traffic engineering scenarios.
+ *
+ * Each preset uses ONE shared cycle length across Webster timing, green-wave
+ * optimization, and microsimulation. The cycle is computed by the Webster
+ * formula from the preset's flow ratios, then threaded through all modules.
+ * Microsim signal positions and vMax are derived from the green-wave
+ * corridor geometry so all modules model the SAME physical corridor.
  */
 
 export const PRESETS = {
@@ -14,23 +22,23 @@ export const PRESETS = {
     webster: {
       lostTimePerPhase: 4,
       phases: [
-        { name: "NB Through", q: 850, s: 1800 },
-        { name: "SB Through", q: 920, s: 1800 },
-        { name: "EB Left+Through", q: 420, s: 1600 },
-        { name: "WB Left+Through", q: 380, s: 1600 },
+        { name: "N-S Through", q: 900, s: 3600 },
+        { name: "E-W Through", q: 400, s: 3600 },
+        { name: "N-S Left", q: 150, s: 1800 },
+        { name: "E-W Left", q: 100, s: 1800 },
       ],
     },
     greenwave: {
       numIntersections: 4,
       spacings: [200, 250, 180],
-      cruiseSpeed: 11.18, // 25 mph = 11.18 m/s
-      cycleLength: 90,
-      greens: [35, 38, 32, 36],
+      cruiseSpeed: 11.18, // 25 mph = 40.2 km/h = 11.18 m/s
+      // Green for the coordinated (N-S through) direction at each intersection.
+      // Derived from Webster green split; all intersections share the same plan.
+      greens: [21, 21, 21, 21],
     },
     microsim: {
-      numCells: 120,
-      signalPositions: [30, 55, 80, 105],
-      vMax: 4,
+      leadInCells: 25, // cells before the first signal
+      tailCells: 30, // cells after the last signal
       p: 0.25,
       seed: 42,
       steps: 600,
@@ -40,14 +48,14 @@ export const PRESETS = {
     safety: {
       crossingWidthM: 18,
       walkSec: 7,
-      fdwSec: 14,
-      lpiSec: 0,
+      fdwSec: 17,
+      lpiSec: 4,
       turningVehiclesPerHr: 180,
       pedVolumePerHr: 450,
-      arrivalRateVehHr: 900,
+      arrivalRateVehHr: 600,
       serviceRateVehHr: 700,
       peakDurationMin: 20,
-      storageLengthM: 120,
+      storageLengthM: 200,
     },
   },
 
@@ -56,28 +64,26 @@ export const PRESETS = {
     name: "Downtown 4-Signal Green-Wave",
     description:
       "A downtown arterial with 4 closely-spaced signals optimized for progressive movement. " +
-      "Moderate volumes, uniform spacing, target 30 km/h progression speed.",
+      "Moderate volumes, uniform spacing, target 30 mph (48 km/h) progression speed.",
     category: "greenwave",
     webster: {
       lostTimePerPhase: 3,
       phases: [
-        { name: "Main St Through", q: 1100, s: 1900 },
-        { name: "Cross St Through", q: 650, s: 1800 },
-        { name: "Main St Left", q: 180, s: 1500 },
-        { name: "Cross St Left", q: 120, s: 1500 },
+        { name: "N-S Through", q: 1100, s: 3600 },
+        { name: "E-W Through", q: 650, s: 3600 },
+        { name: "N-S Left", q: 100, s: 1800 },
+        { name: "E-W Left", q: 80, s: 1800 },
       ],
     },
     greenwave: {
       numIntersections: 4,
       spacings: [300, 300, 300],
-      cruiseSpeed: 13.41, // 30 mph = 13.41 m/s
-      cycleLength: 80,
-      greens: [40, 40, 40, 40],
+      cruiseSpeed: 13.41, // 30 mph = 48.3 km/h = 13.41 m/s
+      greens: [23, 23, 23, 23],
     },
     microsim: {
-      numCells: 160,
-      signalPositions: [40, 80, 120, 155],
-      vMax: 5,
+      leadInCells: 30,
+      tailCells: 40,
       p: 0.2,
       seed: 7,
       steps: 800,
@@ -87,7 +93,7 @@ export const PRESETS = {
     safety: {
       crossingWidthM: 22,
       walkSec: 7,
-      fdwSec: 18,
+      fdwSec: 21,
       lpiSec: 4,
       turningVehiclesPerHr: 120,
       pedVolumePerHr: 300,
@@ -114,14 +120,12 @@ export const PRESETS = {
     greenwave: {
       numIntersections: 5,
       spacings: [150, 180, 160, 200],
-      cruiseSpeed: 8.94, // 20 mph = 8.94 m/s (congested)
-      cycleLength: 120,
+      cruiseSpeed: 8.94, // 20 mph = 32.2 km/h = 8.94 m/s (congested)
       greens: [50, 48, 45, 52, 47],
     },
     microsim: {
-      numCells: 200,
-      signalPositions: [35, 70, 110, 150, 185],
-      vMax: 4,
+      leadInCells: 20,
+      tailCells: 30,
       p: 0.35,
       seed: 99,
       steps: 1000,
@@ -131,7 +135,7 @@ export const PRESETS = {
     safety: {
       crossingWidthM: 25,
       walkSec: 7,
-      fdwSec: 20,
+      fdwSec: 24,
       lpiSec: 3,
       turningVehiclesPerHr: 250,
       pedVolumePerHr: 150,
@@ -149,22 +153,20 @@ export const PRESETS = {
     webster: {
       lostTimePerPhase: 3,
       phases: [
-        { name: "Corridor Through", q: 600, s: 1800 },
-        { name: "Side Street", q: 350, s: 1700 },
-        { name: "Left Turns", q: 100, s: 1400 },
+        { name: "Corridor Through", q: 600, s: 3600 },
+        { name: "Side Street", q: 300, s: 1800 },
+        { name: "Left Turns", q: 80, s: 1400 },
       ],
     },
     greenwave: {
       numIntersections: 3,
       spacings: [120, 150],
-      cruiseSpeed: 6.71, // 15 mph = 6.71 m/s (slow, safe)
-      cycleLength: 60,
-      greens: [28, 30, 26],
+      cruiseSpeed: 6.71, // 15 mph = 24.2 km/h = 6.71 m/s (slow, safe)
+      greens: [13, 13, 13],
     },
     microsim: {
-      numCells: 80,
-      signalPositions: [20, 45, 70],
-      vMax: 3,
+      leadInCells: 15,
+      tailCells: 20,
       p: 0.15,
       seed: 2024,
       steps: 500,
@@ -178,10 +180,10 @@ export const PRESETS = {
       lpiSec: 6,
       turningVehiclesPerHr: 60,
       pedVolumePerHr: 600,
-      arrivalRateVehHr: 400,
+      arrivalRateVehHr: 250,
       serviceRateVehHr: 500,
       peakDurationMin: 15,
-      storageLengthM: 80,
+      storageLengthM: 120,
     },
   },
 };
@@ -209,8 +211,34 @@ export function listPresets() {
 }
 
 /**
+ * Derive microsim corridor geometry from a preset's green-wave config.
+ * Signal positions in cells align exactly with green-wave cumulative
+ * distances (converted at CELL_LENGTH_M per cell), plus a lead-in offset.
+ * vMax in cells/tick matches the green-wave cruise speed.
+ *
+ * @param {object} preset
+ * @param {number} cycleLength - shared cycle length (s) from Webster
+ * @returns {{ numCells: number, signalPositions: number[], vMax: number, cycleLength: number }}
+ */
+export function deriveMicrosimCorridor(preset, cycleLength) {
+  const gw = preset.greenwave;
+  const ms = preset.microsim;
+  const cumDists = [0];
+  for (let i = 0; i < gw.spacings.length; i++) {
+    cumDists.push(cumDists[i] + gw.spacings[i]);
+  }
+  const signalPositions = cumDists.map(
+    (d) => ms.leadInCells + Math.round(d / CELL_LENGTH_M)
+  );
+  const lastSignal = signalPositions[signalPositions.length - 1];
+  const numCells = lastSignal + ms.tailCells;
+  const vMax = speedToCellsPerTick(gw.cruiseSpeed);
+  return { numCells, signalPositions, vMax, cycleLength };
+}
+
+/**
  * Build a full analysis from a preset.
- * Imports are dynamic to avoid circular deps in tests.
+ * The Webster-computed cycle length is shared across green-wave and microsim.
  */
 export async function analyzePreset(id) {
   const preset = PRESETS[id];
@@ -221,15 +249,26 @@ export async function analyzePreset(id) {
   const microsim = await import("./microsim.js");
   const safety = await import("./safety.js");
 
+  // 1. Webster timing plan determines the shared cycle length.
   const timingPlan = webster.intersectionTimingPlan(preset.webster);
-  const gwAnalysis = greenwave.analyzeGreenWave(preset.greenwave, preset.greenwave.greens);
+  const C = timingPlan.cycleLength;
 
-  // Microsim: before (zero offsets) vs after (optimized offsets)
+  // 2. Green-wave analysis using the SAME cycle length.
+  const gwCfg = {
+    numIntersections: preset.greenwave.numIntersections,
+    spacings: preset.greenwave.spacings,
+    cruiseSpeed: preset.greenwave.cruiseSpeed,
+    cycleLength: C,
+  };
+  const gwAnalysis = greenwave.analyzeGreenWave(gwCfg, preset.greenwave.greens);
+
+  // 3. Microsim: corridor geometry derived from green-wave config.
+  const corridorGeometry = deriveMicrosimCorridor(preset, C);
   const baseCorridor = {
-    numCells: preset.microsim.numCells,
-    signalPositions: preset.microsim.signalPositions,
-    cycleLength: preset.greenwave.cycleLength,
-    vMax: preset.microsim.vMax,
+    numCells: corridorGeometry.numCells,
+    signalPositions: corridorGeometry.signalPositions,
+    cycleLength: C,
+    vMax: corridorGeometry.vMax,
     p: preset.microsim.p,
     seed: preset.microsim.seed,
   };
@@ -247,6 +286,7 @@ export async function analyzePreset(id) {
     warmupSteps: preset.microsim.warmupSteps,
   });
 
+  // 4. Safety audit.
   const safetyAudit = safety.schoolZoneSafetyAudit(preset.safety);
 
   return {
@@ -255,5 +295,6 @@ export async function analyzePreset(id) {
     greenwave: gwAnalysis,
     microsim: simComparison,
     safety: safetyAudit,
+    corridorGeometry,
   };
 }

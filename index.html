@@ -36,6 +36,37 @@
     <div id="preset-buttons" class="preset-buttons"></div>
   </nav>
 
+  <div class="workbench-bar" aria-label="Workbench controls">
+    <span class="workbench-label">Workbench:</span>
+    <label class="workbench-control">
+      Volume Scale
+      <input type="range" id="wb-volume-scale" min="50" max="150" step="5" value="100">
+      <span class="control-value" id="wb-volume-value">100%</span>
+    </label>
+    <label class="workbench-control">
+      Cruise Speed
+      <input type="range" id="wb-cruise-speed" min="15" max="50" step="1" value="30">
+      <span class="control-value" id="wb-speed-value">30 mph</span>
+    </label>
+    <label class="workbench-control">
+      Signal Spacing
+      <input type="range" id="wb-spacing-scale" min="50" max="200" step="10" value="100">
+      <span class="control-value" id="wb-spacing-value">100%</span>
+    </label>
+    <label class="workbench-control">
+      LPI
+      <select id="wb-lpi">
+        <option value="0">Off</option>
+        <option value="3">3s</option>
+        <option value="4" selected>4s</option>
+        <option value="5">5s</option>
+        <option value="6">6s</option>
+        <option value="7">7s</option>
+      </select>
+    </label>
+    <button id="wb-reset" class="btn workbench-reset" type="button">Reset</button>
+  </div>
+
   <nav class="tab-bar" role="tablist" aria-label="Analysis modules">
     <button class="tab active" role="tab" aria-selected="true" data-tab="webster" type="button">Webster Timing &amp; LOS</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="greenwave" type="button">Green-Wave Time-Space</button>

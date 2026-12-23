@@ -4,27 +4,44 @@ Offline-first Urban Traffic Signal Green-Wave, School-Zone Safety & Corridor Mic
 
 Built for the UrbanForge Hackathon (https://urbanforge.devpost.com/).
 
+Live app: https://aariv.xyz/signalflow/
+Repository: https://github.com/draarivpatel-ui/signalflow
+
 ## What It Does
 
 SignalFlow is a zero-dependency, offline-first traffic engineering workbench that runs entirely in the browser. It combines four analysis modules:
 
 1. **Webster Signal Timing & HCM Delay**: Optimal cycle length via Webster's formula `C_opt = (1.5L + 5) / (1 - Y)`, green split allocation proportional to critical flow ratios, degree of saturation, uniform + overflow delay, HCM Level of Service (A through F), and 95th-percentile queue spillback.
 
-2. **Corridor Green-Wave Progression**: MAXBAND-style progression bandwidth calculation, optimal signal offset solver `phi_k = (d_k / v) mod C`, brute-force and coordinate-descent offset optimization for 3 to 6 intersection arterials, and time-space diagram trajectory generation.
+2. **Corridor Green-Wave Progression**: True intersecting progression bandwidth calculation, optimal signal offset solver `phi_k = (d_k / v) mod C`, brute-force and coordinate-descent offset optimization for 3 to 6 intersection arterials, and time-space diagram trajectory generation.
 
-3. **Seeded Nagel-Schreckenberg Microsimulation**: Deterministic cellular-automaton traffic simulator with acceleration, safe-gap braking, stochastic dawdling, and red/green signal stops. Same seed produces byte-identical telemetry. Reports average speed, throughput, total stops, idle CO2 emissions, and pedestrian crossing wait time.
+3. **Seeded Nagel-Schreckenberg Microsimulation**: Deterministic cellular-automaton traffic simulator with acceleration, safe-gap braking, stochastic dawdling, and red/green signal stops. Two independent seeded RNG streams (arrivals vs dawdling) guarantee before/after comparisons see identical vehicle arrivals. Same seed produces byte-identical telemetry. Reports average speed, throughput, total stops, idle CO2 emissions (0.8 g/s per EPA idle factors), and pedestrian crossing wait time.
 
-4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.07 m/s`), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
+4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.07 m/s`), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring with monotonic turning-volume response, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
+
+An interactive workbench bar lets you scale volumes, adjust cruise speed and signal spacing, and toggle LPI seconds. All four modules re-run dynamically.
 
 ## Quick Start
 
-No build step, no dependencies, no network. Open `index.html` in any modern browser.
+The app uses ES modules, which browsers block on `file://` URLs. Serve the directory over HTTP:
 
 ```
-# Run the test suite (333 tests)
+# Option 1: Python
+python3 -m http.server 8000
+
+# Option 2: Node
+npx serve .
+```
+
+Then open http://localhost:8000 (or the URL printed by `npx serve`).
+
+The live version is at https://aariv.xyz/signalflow/.
+
+```
+# Run the test suite (344 tests)
 npm test
 
-# Run the verification script
+# Run the verification script (79 checks)
 npm run check
 ```
 
@@ -58,6 +75,7 @@ signalflow-urbanforge/
   scripts/
     check.js              Verification script (syntax, imports, URLs, etc.)
   package.json
+  LICENSE                 MIT License
   .nojekyll               Zero-byte file for GitHub Pages
 ```
 
@@ -65,23 +83,25 @@ signalflow-urbanforge/
 
 | Preset | Description | Category |
 |--------|-------------|----------|
-| High School Drop-Off Arterial | 4-intersection arterial with heavy school peak flows | school-zone |
-| Downtown 4-Signal Green-Wave | Closely-spaced signals optimized for progression | greenwave |
-| Oversaturated Rush-Hour Bottleneck | 5-intersection corridor operating over capacity | oversaturated |
-| Vision Zero Pedestrian-First Corridor | Low-speed, LPI-equipped, pedestrian-priority design | safety |
+| High School Drop-Off Arterial | 4-intersection arterial with school peak flows, LOS C | school-zone |
+| Downtown 4-Signal Green-Wave | Closely-spaced signals optimized for 30 mph progression, LOS C | greenwave |
+| Oversaturated Rush-Hour Bottleneck | 5-intersection corridor operating over capacity, LOS F | oversaturated |
+| Vision Zero Pedestrian-First Corridor | Low-speed, LPI-equipped, safety score 86+, LOS B | safety |
+
+All presets share one cycle length across Webster timing, green-wave optimization, and microsimulation. The Webster formula computes the cycle from flow ratios, and that same cycle drives all three modules.
 
 ## Design Principles
 
 - **Zero external runtime URLs**: No CDNs, no Google Fonts, no external fetch. Pure local HTML/CSS/ES modules + SVG/Canvas.
-- **Offline-first & deterministic**: Zero unseeded randomness. All stochastic behavior uses the mulberry32 seeded PRNG. Same seed produces byte-identical output.
+- **Offline-first & deterministic**: Zero unseeded randomness. All stochastic behavior uses the mulberry32 seeded PRNG with separate streams for arrivals and dawdling. Same seed produces byte-identical output.
 - **CPU-light**: No browser automation required for verification. Tests run with Node's built-in `node --test`.
 - **Verifiable imports**: `scripts/check.js` verifies every named ES module import in `js/app.js` resolves to a real export.
 
 ## Verification
 
 ```
-npm test        # 333 deterministic unit tests via node --test
-npm run check   # 78 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm test        # 344 deterministic unit tests via node --test
+npm run check   # 79 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -94,10 +114,21 @@ The check script verifies:
 7. Zero em dashes or en dashes in README.md and DEVPOST_SUBMISSION_PACK.md
 8. AI-assisted development disclosure present in both docs
 
+## Code Statistics
+
+| Metric | Value |
+|--------|-------|
+| Engine modules | 7 files, ~2,078 lines |
+| Application (js/app.js) | ~1,030 lines |
+| Test suite | 7 files, ~3,036 lines, 344 tests |
+| Verification script | 79 automated checks |
+| Runtime dependencies | 0 |
+| External URLs | 0 |
+
 ## AI-Assisted Development Disclosure
 
-This project was developed with AI-assisted tooling. The application code, engine modules, tests, and documentation were generated in collaboration with an AI coding assistant (Mistral Vibe) under direct human supervision. All architecture decisions, traffic engineering models, and acceptance criteria were specified by the human developer. The AI assistant was used for code generation, test writing, and documentation drafting. All output was reviewed and validated by the human developer before inclusion.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (344 tests, 79 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE) file.

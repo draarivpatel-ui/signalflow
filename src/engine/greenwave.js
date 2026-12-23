@@ -80,15 +80,18 @@ export function travelTime(distanceM, speedMs) {
 }
 
 /**
- * Progression bandwidth for a single direction (MAXBAND-style simplified).
+ * Progression bandwidth for a single direction (TRUE intersecting overlap).
  *
- * The bandwidth is the window of time (seconds) during which a platoon
- * traveling at cruise speed hits all greens. For a corridor with offsets
- * phi_k and green durations g_k, the bandwidth is limited by the
- * tightest constraint along the path.
+ * A vehicle entering the corridor at time t (mod C) at x=0 and traveling
+ * at cruise speed v arrives at intersection k at time t + d_k/v. It
+ * proceeds through on green iff (t + d_k/v - offset_k) mod C < g_k.
  *
- * Simplified model: bandwidth = min over k of (g_k - |deviation from ideal|)
- * where deviation accumulates from offset errors.
+ * Define tau_k = (offset_k - d_k/v) mod C. Then the condition becomes
+ * (t - tau_k) mod C < g_k, i.e. t must lie in the circular interval
+ * [tau_k, tau_k + g_k) on the cycle circle.
+ *
+ * The bandwidth is the total measure of the intersection of all n such
+ * circular intervals. Computed exactly by sweeping endpoints on the circle.
  *
  * @param {object} cfg
  * @param {number[]} offsets - actual offsets used
@@ -100,21 +103,39 @@ export function progressionBandwidth(cfg, offsets, greens) {
   const dists = cumulativeDistances(cfg.spacings);
   const n = cfg.numIntersections;
 
-  // Ideal offsets
-  const ideal = dists.map((d) => idealOffset(d, cfg.cruiseSpeed, C));
-
-  // For each intersection, compute how much the actual offset deviates
-  // from ideal (circular distance on the cycle).
-  let minSlack = Infinity;
+  // Build circular green windows in entry-time space: [tau_k, tau_k + g_k)
+  // Each window is represented as a list of linear (non-wrapping) intervals.
+  const windows = [];
   for (let k = 0; k < n; k++) {
-    let dev = Math.abs(offsets[k] - ideal[k]);
-    dev = Math.min(dev, C - dev); // circular
-    const slack = greens[k] - dev;
-    if (slack < minSlack) minSlack = slack;
+    const tau = (((offsets[k] - dists[k] / cfg.cruiseSpeed) % C) + C) % C;
+    const g = Math.min(greens[k], C); // green cannot exceed cycle
+    const end = tau + g;
+    if (end <= C) {
+      windows.push([[tau, end]]);
+    } else {
+      // Wraps around the cycle boundary: split into two linear intervals
+      windows.push([[tau, C], [0, end - C]]);
+    }
   }
 
-  const bandwidth = Math.max(0, minSlack);
-  const maxPossible = Math.min(...greens);
+  // Intersect all windows. Start with the first window's intervals,
+  // then repeatedly intersect with each subsequent window.
+  let current = windows[0].map(([a, b]) => [a, b]);
+  for (let k = 1; k < n; k++) {
+    const next = [];
+    for (const [a1, b1] of current) {
+      for (const [a2, b2] of windows[k]) {
+        const lo = Math.max(a1, a2);
+        const hi = Math.min(b1, b2);
+        if (hi > lo) next.push([lo, hi]);
+      }
+    }
+    current = next;
+    if (current.length === 0) break;
+  }
+
+  const bandwidth = current.reduce((sum, [a, b]) => sum + (b - a), 0);
+  const maxPossible = Math.min(...greens.map((g) => Math.min(g, C)));
   const efficiency = maxPossible > 0 ? bandwidth / maxPossible : 0;
   return { bandwidth: round(bandwidth, 2), efficiency: round(efficiency, 4) };
 }
@@ -233,9 +254,19 @@ export function generateTrajectory(cfg, offsets, greens, t0, tMax = 300) {
   let x = 0;
   let stops = 0;
   let totalDelay = 0;
-  const dt = 0.5; // time step for trajectory sampling
 
-  points.push({ t: round(t, 2), x: round(x, 1) });
+  // At the entry point (intersection 0 at x=0), wait for green before departing.
+  const phase0 = (((t - offsets[0]) % C) + C) % C;
+  if (phase0 >= greens[0]) {
+    const waitTime = C - phase0;
+    points.push({ t: round(t, 2), x: 0 });
+    t += waitTime;
+    totalDelay += waitTime;
+    stops++;
+    points.push({ t: round(t, 2), x: 0 });
+  } else {
+    points.push({ t: round(t, 2), x: 0 });
+  }
 
   let nextIdx = 1; // next intersection index to reach
 
@@ -248,7 +279,7 @@ export function generateTrajectory(cfg, offsets, greens, t0, tMax = 300) {
     // Check signal state at next intersection when we arrive
     const arrivalT = t + timeToGo;
     if (nextIdx < n) {
-      const phase = ((arrivalT - offsets[nextIdx]) % C + C) % C;
+      const phase = (((arrivalT - offsets[nextIdx]) % C) + C) % C;
       const isGreen = phase < greens[nextIdx];
 
       if (!isGreen) {

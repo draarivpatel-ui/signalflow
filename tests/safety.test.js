@@ -157,14 +157,21 @@ test("checkMutcdCompliance: shortfall accumulates walk + fdw deficits", () => {
 // lpiConflictScore tests
 // ---------------------------------------------------------------------------
 
-test("lpiConflictScore: zero LPI gives low score", () => {
+test("lpiConflictScore: zero LPI gives lower score than with LPI", () => {
+  const base = { turningVehiclesPerHr: 100, crossingWidthM: 15, pedVolumePerHr: 200 };
+  const noLpi = lpiConflictScore({ ...base, lpiSec: 0 }).score;
+  const withLpi = lpiConflictScore({ ...base, lpiSec: 5 }).score;
+  assert.ok(noLpi < withLpi, `no-LPI score ${noLpi} should be < with-LPI score ${withLpi}`);
+});
+
+test("lpiConflictScore: zero LPI with high turning and wide crossing gives low score", () => {
   const r = lpiConflictScore({
     lpiSec: 0,
-    turningVehiclesPerHr: 100,
-    crossingWidthM: 15,
+    turningVehiclesPerHr: 400,
+    crossingWidthM: 25,
     pedVolumePerHr: 200,
   });
-  assert.ok(r.score < 30);
+  assert.ok(r.score <= 35, `expected low score, got ${r.score}`);
 });
 
 test("lpiConflictScore: max LPI gives high score", () => {
@@ -219,12 +226,13 @@ test("lpiConflictScore: conflict reduction is 8% per second", () => {
 });
 
 test("lpiConflictScore: rating thresholds", () => {
-  // Low volumes + no LPI = Poor
-  const lowBase = { turningVehiclesPerHr: 10, crossingWidthM: 15, pedVolumePerHr: 10 };
-  assert.equal(lpiConflictScore({ ...lowBase, lpiSec: 0 }).rating, "Poor");
-  // High volumes + max LPI = Excellent
-  const highBase = { turningVehiclesPerHr: 200, crossingWidthM: 15, pedVolumePerHr: 500 };
-  assert.equal(lpiConflictScore({ ...highBase, lpiSec: 7 }).rating, "Excellent");
+  // No LPI + high turning + wide crossing = low rating
+  const worstBase = { turningVehiclesPerHr: 400, crossingWidthM: 25, pedVolumePerHr: 10 };
+  const worst = lpiConflictScore({ ...worstBase, lpiSec: 0 });
+  assert.ok(worst.score < 50, `expected low score, got ${worst.score}`);
+  // Max LPI + low turning + narrow crossing = Excellent
+  const bestBase = { turningVehiclesPerHr: 10, crossingWidthM: 8, pedVolumePerHr: 500 };
+  assert.equal(lpiConflictScore({ ...bestBase, lpiSec: 7 }).rating, "Excellent");
 });
 
 test("lpiConflictScore: LPI clamped to max 7", () => {
@@ -237,11 +245,47 @@ test("lpiConflictScore: LPI clamped to max 7", () => {
   assert.equal(r.lpiSec, 7);
 });
 
-test("lpiConflictScore: more turning vehicles increases score", () => {
+test("lpiConflictScore: more turning vehicles DECREASES score (monotonicity)", () => {
   const base = { lpiSec: 4, crossingWidthM: 15, pedVolumePerHr: 300 };
   const low = lpiConflictScore({ ...base, turningVehiclesPerHr: 50 }).score;
   const high = lpiConflictScore({ ...base, turningVehiclesPerHr: 200 }).score;
-  assert.ok(high > low);
+  assert.ok(high < low, `turning=200 score ${high} should be < turning=50 score ${low}`);
+});
+
+test("lpiConflictScore: MONOTONICITY - raising turning volume 100->400 with LPI=0 lowers score", () => {
+  const base = { lpiSec: 0, crossingWidthM: 15, pedVolumePerHr: 300 };
+  const s100 = lpiConflictScore({ ...base, turningVehiclesPerHr: 100 }).score;
+  const s200 = lpiConflictScore({ ...base, turningVehiclesPerHr: 200 }).score;
+  const s300 = lpiConflictScore({ ...base, turningVehiclesPerHr: 300 }).score;
+  const s400 = lpiConflictScore({ ...base, turningVehiclesPerHr: 400 }).score;
+  assert.ok(s100 > s200, `${s100} should be > ${s200}`);
+  assert.ok(s200 > s300, `${s200} should be > ${s300}`);
+  assert.ok(s300 > s400, `${s300} should be > ${s400}`);
+});
+
+test("lpiConflictScore: MONOTONICITY - raising turning volume lowers score at every LPI level", () => {
+  for (const lpi of [0, 3, 5, 7]) {
+    const base = { lpiSec: lpi, crossingWidthM: 15, pedVolumePerHr: 300 };
+    let prev = Infinity;
+    for (const tv of [0, 50, 100, 200, 300, 400, 500]) {
+      const s = lpiConflictScore({ ...base, turningVehiclesPerHr: tv }).score;
+      assert.ok(s <= prev, `LPI=${lpi} turning=${tv}: score ${s} > previous ${prev}`);
+      prev = s;
+    }
+  }
+});
+
+test("schoolZoneSafetyAudit: MONOTONICITY - higher turning volume lowers overall safety score", () => {
+  const base = {
+    crossingWidthM: 15,
+    walkSec: 7,
+    fdwSec: 15,
+    lpiSec: 0,
+    pedVolumePerHr: 300,
+  };
+  const s100 = schoolZoneSafetyAudit({ ...base, turningVehiclesPerHr: 100 }).safetyScore;
+  const s400 = schoolZoneSafetyAudit({ ...base, turningVehiclesPerHr: 400 }).safetyScore;
+  assert.ok(s400 < s100, `turning=400 score ${s400} should be < turning=100 score ${s100}`);
 });
 
 test("lpiConflictScore: deterministic", () => {

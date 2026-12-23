@@ -315,14 +315,92 @@ test("integration: microsim same seed gives byte-identical telemetry", async () 
 
 test("integration: greenwave optimization never decreases bandwidth", async () => {
   const { analyzeGreenWave } = await import("../src/engine/greenwave.js");
+  const { intersectionTimingPlan } = await import("../src/engine/webster.js");
   const { PRESETS } = await import("../src/engine/presets.js");
   for (const [id, preset] of Object.entries(PRESETS)) {
-    const result = analyzeGreenWave(preset.greenwave, preset.greenwave.greens);
+    const C = intersectionTimingPlan(preset.webster).cycleLength;
+    const gwCfg = {
+      numIntersections: preset.greenwave.numIntersections,
+      spacings: preset.greenwave.spacings,
+      cruiseSpeed: preset.greenwave.cruiseSpeed,
+      cycleLength: C,
+    };
+    const result = analyzeGreenWave(gwCfg, preset.greenwave.greens);
     assert.ok(
       result.optimized.bandwidth >= result.before.bandwidth,
       `${id}: optimized bandwidth ${result.optimized.bandwidth} < before ${result.before.bandwidth}`
     );
   }
+});
+
+test("integration: REGRESSION - optimized microsim beats baseline on speed AND stops for ALL presets", async () => {
+  const { analyzePreset } = await import("../src/engine/presets.js");
+  const { PRESETS } = await import("../src/engine/presets.js");
+  for (const id of Object.keys(PRESETS)) {
+    const a = await analyzePreset(id);
+    assert.ok(
+      a.microsim.after.avgSpeedKmh > a.microsim.before.avgSpeedKmh,
+      `${id}: after speed ${a.microsim.after.avgSpeedKmh} <= before ${a.microsim.before.avgSpeedKmh}`
+    );
+    assert.ok(
+      a.microsim.after.totalStops < a.microsim.before.totalStops,
+      `${id}: after stops ${a.microsim.after.totalStops} >= before ${a.microsim.before.totalStops}`
+    );
+  }
+});
+
+test("integration: REGRESSION - before/after microsim schedules identical arrivals", async () => {
+  const { analyzePreset } = await import("../src/engine/presets.js");
+  const { PRESETS } = await import("../src/engine/presets.js");
+  for (const id of Object.keys(PRESETS)) {
+    const a = await analyzePreset(id);
+    assert.equal(
+      a.microsim.before.totalScheduledArrivals,
+      a.microsim.after.totalScheduledArrivals,
+      `${id}: scheduled arrivals differ: before=${a.microsim.before.totalScheduledArrivals} after=${a.microsim.after.totalScheduledArrivals}`
+    );
+  }
+});
+
+test("integration: REGRESSION - all presets share one cycle length across modules", async () => {
+  const { analyzePreset } = await import("../src/engine/presets.js");
+  const { PRESETS } = await import("../src/engine/presets.js");
+  for (const id of Object.keys(PRESETS)) {
+    const a = await analyzePreset(id);
+    assert.equal(
+      a.greenwave.corridor.cycleLength,
+      a.timingPlan.cycleLength,
+      `${id}: greenwave cycle ${a.greenwave.corridor.cycleLength} != webster cycle ${a.timingPlan.cycleLength}`
+    );
+    assert.equal(
+      a.corridorGeometry.cycleLength,
+      a.timingPlan.cycleLength,
+      `${id}: microsim cycle ${a.corridorGeometry.cycleLength} != webster cycle ${a.timingPlan.cycleLength}`
+    );
+  }
+});
+
+test("integration: REGRESSION - Downtown and High School are NOT oversaturated", async () => {
+  const { analyzePreset } = await import("../src/engine/presets.js");
+  const downtown = await analyzePreset("downtown-greenwave");
+  assert.equal(downtown.timingPlan.oversaturated, false, "Downtown should not be oversaturated");
+  assert.ok(
+    ["A", "B", "C"].includes(downtown.timingPlan.intersectionLos),
+    `Downtown LOS ${downtown.timingPlan.intersectionLos} should be A-B-C`
+  );
+  const hs = await analyzePreset("high-school-dropoff");
+  assert.equal(hs.timingPlan.oversaturated, false, "High School should not be oversaturated");
+  assert.ok(
+    ["A", "B", "C", "D"].includes(hs.timingPlan.intersectionLos),
+    `High School LOS ${hs.timingPlan.intersectionLos} should be A-D`
+  );
+});
+
+test("integration: REGRESSION - Vision Zero achieves safety score >= 85 and queue containment", async () => {
+  const { analyzePreset } = await import("../src/engine/presets.js");
+  const a = await analyzePreset("vision-zero");
+  assert.ok(a.safety.safetyScore >= 85, `Vision Zero safety score ${a.safety.safetyScore} < 85`);
+  assert.ok(a.safety.queue.contained, "Vision Zero queue should be contained");
 });
 
 test("integration: webster timing plan greens sum to effective green for all presets", async () => {

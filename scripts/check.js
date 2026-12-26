@@ -70,6 +70,7 @@ const jsFiles = [
   ...walk(join(rootDir, "js"), [".js"]),
   ...walk(join(rootDir, "scripts"), [".js"]),
   ...walk(join(rootDir, "tests"), [".js"]),
+  join(rootDir, "sw.js"),
 ];
 
 for (const f of jsFiles) {
@@ -285,6 +286,7 @@ const scanFiles = [
   ...walk(join(rootDir, "tests"), [".js"]),
   join(rootDir, "index.html"),
   join(rootDir, "styles.css"),
+  join(rootDir, "sw.js"),
   join(rootDir, "package.json"),
   join(rootDir, "README.md"),
   join(rootDir, "DEVPOST_SUBMISSION_PACK.md"),

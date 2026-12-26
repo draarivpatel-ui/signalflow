@@ -37,7 +37,7 @@
   --accent-contrast: #0f172a;
   --green: #4ade80;
   --yellow: #fbbf24;
-  --red: #f87171;
+  --red: #fca5a5;
   --los-a: #14532d;
   --los-b: #1a3a1a;
   --los-c: #422006;
@@ -284,6 +284,7 @@ tbody tr:hover { background: var(--surface-2); }
 .rating-safe { color: var(--green); }
 .rating-adequate { color: var(--yellow); }
 .rating-needs { color: #ea580c; }
+[data-theme="dark"] .rating-needs { color: #fb923c; }
 .rating-hazardous { color: var(--red); }
 
 .safety-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

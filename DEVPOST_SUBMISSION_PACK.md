@@ -70,7 +70,7 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 | Test count | 352 (all passing) |
-| Verification checks | 99 (all passing) |
+| Verification checks | 101 (all passing) |
 | Engine modules | 7 files, ~2,100 lines |
 | Application code | ~1,080 lines |
 | Test code | ~3,100 lines |
@@ -96,12 +96,12 @@ The live version is at https://aariv.xyz/signalflow/.
 
 ```
 npm test        # Run 352 deterministic unit tests
-npm run check   # Run 99 verification checks
+npm run check   # Run 101 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (352 tests) and verification script (99 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (352 tests) and verification script (101 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

@@ -41,7 +41,7 @@ The live version is at https://aariv.xyz/signalflow/.
 # Run the test suite (352 tests)
 npm test
 
-# Run the verification script (99 checks)
+# Run the verification script (101 checks)
 npm run check
 ```
 
@@ -102,7 +102,7 @@ All presets share one cycle length across Webster timing, green-wave optimizatio
 
 ```
 npm test        # 352 deterministic unit tests via node --test
-npm run check   # 99 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm run check   # 101 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -122,13 +122,13 @@ The check script verifies:
 | Engine modules | 7 files, ~2,100 lines |
 | Application (js/app.js) | ~1,080 lines |
 | Test suite | 7 files, ~3,100 lines, 352 tests |
-| Verification script | 99 automated checks |
+| Verification script | 101 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (352 tests, 99 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (352 tests, 101 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

@@ -158,7 +158,7 @@ ${rows}
     </tbody>
   </table>
   <div class="summary">
-    <strong>Summary:</strong> Cycle ${timingPlan.cycleLength}s,
+    <strong>Summary:</strong> Cycle ${Number(timingPlan.cycleLength).toFixed(1)}s,
     ${timingPlan.phases.length} phases,
     sum of critical flow ratios Y = ${timingPlan.Y}.
     ${timingPlan.oversaturated ? "WARNING: Intersection is oversaturated (Y >= 1)." : ""}

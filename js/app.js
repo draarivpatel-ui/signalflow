@@ -643,7 +643,7 @@ function renderGreenwaveMetrics(gw) {
     ["Corridor length", `${gw.corridor.totalLength} m`],
     ["Intersections", gw.corridor.numIntersections],
     ["Cruise speed", `${(gw.corridor.cruiseSpeed * 2.23694).toFixed(1)} mph`],
-    ["Cycle length", `${gw.corridor.cycleLength} s`],
+    ["Cycle length", `${Number(gw.corridor.cycleLength).toFixed(1)} s`],
     ["--- Before (simultaneous) ---", ""],
     ["Bandwidth", `${gw.before.bandwidth} s`],
     ["Efficiency", `${(gw.before.efficiency * 100).toFixed(1)}%`],
@@ -992,7 +992,7 @@ const DEMO_STEPS = [
   {
     tab: "microsim",
     title: "Step 3: Corridor Microsimulation",
-    text: "Now we run a seeded Nagel-Schreckenberg cellular automaton microsimulation. Every run is deterministic: same seed produces byte-identical telemetry. Press Play to watch vehicles navigate the corridor. The comparison shows before vs after: speed, throughput, stops, CO2 emissions, and pedestrian wait time.",
+    text: "Now we run a seeded continuous-position Nagel-Schreckenberg-inspired microsimulation. Every run is deterministic: same seed produces byte-identical telemetry. Press Play to watch vehicles navigate the corridor. The comparison shows before vs after: speed, throughput, stops, CO2 emissions, and pedestrian wait time.",
   },
   {
     tab: "safety",

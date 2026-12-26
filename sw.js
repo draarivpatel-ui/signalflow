@@ -49,36 +49,37 @@ self.addEventListener("fetch", (event) => {
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request).catch(() =>
-        caches.match("./index.html", { ignoreSearch: true })
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match("./index.html", { ignoreSearch: true })
+        )
       )
     );
     return;
   }
 
-  // Cache-first for all other requests: serve from cache, fall back to network.
+  // Cache-first for all other requests: serve from SignalFlow's own cache, fall back to network.
   // ignoreSearch: true ensures URLs with query strings still match cached entries.
   // The cache.put is chained inside respondWith (not fire-and-forget) so the
   // service worker stays alive until the put completes.
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        // Only cache successful same-origin GET responses.
-        if (
-          response.ok &&
-          event.request.method === "GET" &&
-          new URL(event.request.url).origin === self.location.origin
-        ) {
-          const clone = response.clone();
-          // Chain cache.put inside respondWith so it is awaited, never
-          // fire-and-forget. The SW stays alive until the put resolves.
-          return caches
-            .open(CACHE_NAME)
-            .then((cache) => cache.put(event.request, clone))
-            .then(() => response);
-        }
-        return response;
-      });
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          // Only cache successful same-origin GET responses.
+          if (
+            response.ok &&
+            event.request.method === "GET" &&
+            new URL(event.request.url).origin === self.location.origin
+          ) {
+            const clone = response.clone();
+            // Chain cache.put inside respondWith so it is awaited, never
+            // fire-and-forget. The SW stays alive until the put resolves.
+            return cache.put(event.request, clone).then(() => response);
+          }
+          return response;
+        });
+      })
+    )
   );
 });

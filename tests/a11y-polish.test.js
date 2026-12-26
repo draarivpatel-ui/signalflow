@@ -184,8 +184,8 @@ test("sw.js: navigation requests get offline fallback to index.html", () => {
     "sw.js missing navigation mode check"
   );
   assert.ok(
-    sw.includes('caches.match("./index.html"'),
-    "sw.js missing offline fallback to ./index.html"
+    sw.includes('cache.match("./index.html"'),
+    "sw.js missing scoped offline fallback to ./index.html"
   );
 });
 

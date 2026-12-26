@@ -6,6 +6,7 @@
   --surface: #ffffff;
   --surface-2: #eef1f4;
   --border: #d4dae0;
+  --border-control: #6c7784;
   --text: #1a2330;
   --text-secondary: #5a6a7a;
   --accent: #2563eb;
@@ -33,6 +34,7 @@
   --surface: #1e293b;
   --surface-2: #334155;
   --border: #475569;
+  --border-control: #8b9bb4;
   --text: #e2e8f0;
   --text-secondary: #cbd5e1;
   --accent: #60a5fa;
@@ -56,6 +58,11 @@
 }
 
 * { box-sizing: border-box; }
+
+:where(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 body {
   margin: 0;
@@ -87,7 +94,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 /* Buttons */
 .btn {
   padding: 8px 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
@@ -119,7 +126,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .preset-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .preset-btn {
   padding: 6px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 20px;
   background: transparent;
   color: var(--text-secondary);
@@ -259,7 +266,7 @@ tbody tr:hover { background: var(--surface-2); }
   height: 200px;
   background: var(--surface-2);
   border-radius: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
 }
 .sim-controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .sim-label { font-size: 13px; color: var(--text-secondary); margin-left: 8px; font-variant-numeric: tabular-nums; }
@@ -371,7 +378,7 @@ tbody tr:hover { background: var(--surface-2); }
 .verdict-tone-good { border-left-color: var(--verdict-good); }
 .verdict-tone-ok { border-left-color: var(--verdict-ok); }
 .verdict-tone-bad { border-left-color: var(--verdict-bad); }
-.verdict-tone-neutral { border-left-color: var(--border); }
+.verdict-tone-neutral { border-left-color: var(--border-control); }
 
 @media (max-width: 600px) {
   .verdict-strip { gap: 8px; padding: 10px 12px; margin-bottom: 12px; }
@@ -438,7 +445,7 @@ tbody tr:hover { background: var(--surface-2); }
 .workbench-control input[type="number"] {
   width: 60px;
   padding: 4px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 4px;
   background: var(--surface-2);
   color: var(--text);
@@ -446,7 +453,7 @@ tbody tr:hover { background: var(--surface-2); }
 }
 .workbench-control select {
   padding: 4px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 4px;
   background: var(--surface-2);
   color: var(--text);

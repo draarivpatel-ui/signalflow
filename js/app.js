@@ -4,7 +4,6 @@
  * Zero external dependencies, zero network calls.
  */
 
-import { mulberry32 } from "../src/engine/rng.js";
 import {
   websterCycle,
   allocateGreens,
@@ -43,6 +42,7 @@ import {
   spawnVehicles,
   runMicrosim,
   compareTimingPlans,
+  deriveRngStreams,
   CELL_LENGTH_M,
   V_MAX_DEFAULT,
   DEFAULT_DAWDLE_P,
@@ -66,7 +66,6 @@ import {
   PRESETS,
   getPreset,
   listPresets,
-  analyzePreset,
   deriveMicrosimCorridor,
 } from "../src/engine/presets.js";
 import {
@@ -102,7 +101,8 @@ const state = {
     step: 0,
     vehicles: [],
     corridor: null,
-    rand: null,
+    arrivalRand: null,
+    dawdleRand: null,
     idCounter: { value: 1 },
     timer: null,
   },
@@ -779,7 +779,9 @@ function initSimCanvas() {
     p: modified.microsim.p,
     seed: modified.microsim.seed,
   });
-  state.sim.rand = mulberry32(modified.microsim.seed);
+  const streams = deriveRngStreams(modified.microsim.seed);
+  state.sim.arrivalRand = streams.arrivalRand;
+  state.sim.dawdleRand = streams.dawdleRand;
   state.sim.idCounter = { value: 1 };
   state.sim.vehicles = [];
   state.sim.step = 0;
@@ -880,10 +882,10 @@ function simStep() {
     state.sim.corridor,
     state.sim.vehicles,
     ms.inflowProb,
-    state.sim.rand,
+    state.sim.arrivalRand,
     state.sim.idCounter
   );
-  const { vehicles } = stepNaSch(state.sim.corridor, state.sim.vehicles, state.sim.step, state.sim.rand);
+  const { vehicles } = stepNaSch(state.sim.corridor, state.sim.vehicles, state.sim.step, state.sim.dawdleRand);
   state.sim.vehicles = vehicles;
   state.sim.step++;
   drawSimCanvas();

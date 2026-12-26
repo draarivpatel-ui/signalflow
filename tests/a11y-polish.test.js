@@ -169,13 +169,24 @@ test("favicon: index.html contains no http:// or https:// anywhere", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Fix 4: Service worker cache bumped to signalflow-v4
+// Fix 4: Service worker cache bumped to signalflow-v5
 // ---------------------------------------------------------------------------
 
-test("sw.js: cache name is signalflow-v4", () => {
+test("sw.js: cache name is signalflow-v5", () => {
   const match = sw.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
   assert.ok(match, "CACHE_NAME not found in sw.js");
-  assert.equal(match[1], "signalflow-v4", `cache name is ${match[1]}, expected signalflow-v4`);
+  assert.equal(match[1], "signalflow-v5", `cache name is ${match[1]}, expected signalflow-v5`);
+});
+
+test("sw.js: navigation requests get offline fallback to index.html", () => {
+  assert.ok(
+    sw.includes('event.request.mode === "navigate"'),
+    "sw.js missing navigation mode check"
+  );
+  assert.ok(
+    sw.includes('caches.match("./index.html")'),
+    "sw.js missing offline fallback to ./index.html"
+  );
 });
 
 test("sw.js: old cache cleanup still scoped to signalflow- prefix", () => {
@@ -237,5 +248,254 @@ test("overlay: cancelDemo still removes .demo-overlay by class query", () => {
   assert.ok(
     appJs.includes('document.querySelector(".demo-overlay")'),
     "cancelDemo can no longer find .demo-overlay"
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 5: Light-theme --green meets WCAG AA (>= 4.5:1) on all light surfaces
+// ---------------------------------------------------------------------------
+
+test("a11y: light-mode --green token meets WCAG AA on surface (#ffffff)", () => {
+  const green = extractToken(css, ":root", "green");
+  const surface = extractToken(css, ":root", "surface");
+  assert.ok(green && surface, "tokens not found");
+  const ratio = contrastRatio(green, surface);
+  assert.ok(
+    ratio >= 4.5,
+    `light --green ${green} on --surface ${surface} gives ${ratio.toFixed(2)}:1, need >= 4.5:1`
+  );
+});
+
+test("a11y: light-mode --green token meets WCAG AA on surface-2 (#eef1f4)", () => {
+  const green = extractToken(css, ":root", "green");
+  const surface2 = extractToken(css, ":root", "surface-2");
+  assert.ok(green && surface2, "tokens not found");
+  const ratio = contrastRatio(green, surface2);
+  assert.ok(
+    ratio >= 4.5,
+    `light --green ${green} on --surface-2 ${surface2} gives ${ratio.toFixed(2)}:1, need >= 4.5:1`
+  );
+});
+
+test("a11y: light-mode --green token meets WCAG AA on page background", () => {
+  const green = extractToken(css, ":root", "green");
+  const bg = extractToken(css, ":root", "bg");
+  assert.ok(green && bg, "tokens not found");
+  const ratio = contrastRatio(green, bg);
+  assert.ok(
+    ratio >= 4.5,
+    `light --green ${green} on --bg ${bg} gives ${ratio.toFixed(2)}:1, need >= 4.5:1`
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 6: Light-theme --yellow meets >= 6.0:1 on all light surfaces
+// ---------------------------------------------------------------------------
+
+test("a11y: light-mode --yellow token meets >= 6.0:1 on surface (#ffffff)", () => {
+  const yellow = extractToken(css, ":root", "yellow");
+  const surface = extractToken(css, ":root", "surface");
+  assert.ok(yellow && surface, "tokens not found");
+  const ratio = contrastRatio(yellow, surface);
+  assert.ok(
+    ratio >= 6.0,
+    `light --yellow ${yellow} on --surface ${surface} gives ${ratio.toFixed(2)}:1, need >= 6.0:1`
+  );
+});
+
+test("a11y: light-mode --yellow token meets >= 6.0:1 on surface-2 (#eef1f4)", () => {
+  const yellow = extractToken(css, ":root", "yellow");
+  const surface2 = extractToken(css, ":root", "surface-2");
+  assert.ok(yellow && surface2, "tokens not found");
+  const ratio = contrastRatio(yellow, surface2);
+  assert.ok(
+    ratio >= 6.0,
+    `light --yellow ${yellow} on --surface-2 ${surface2} gives ${ratio.toFixed(2)}:1, need >= 6.0:1`
+  );
+});
+
+test("a11y: light-mode --yellow token meets >= 6.0:1 on page background", () => {
+  const yellow = extractToken(css, ":root", "yellow");
+  const bg = extractToken(css, ":root", "bg");
+  assert.ok(yellow && bg, "tokens not found");
+  const ratio = contrastRatio(yellow, bg);
+  assert.ok(
+    ratio >= 6.0,
+    `light --yellow ${yellow} on --bg ${bg} gives ${ratio.toFixed(2)}:1, need >= 6.0:1`
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 7: --chart-bar-2 meets WCAG 1.4.11 (>= 3.0:1 graphics) on all surfaces
+// ---------------------------------------------------------------------------
+
+test("a11y: light-mode --chart-bar-2 meets >= 3.2:1 on surface (#ffffff)", () => {
+  const bar2 = extractToken(css, ":root", "chart-bar-2");
+  const surface = extractToken(css, ":root", "surface");
+  assert.ok(bar2 && surface, "tokens not found");
+  const ratio = contrastRatio(bar2, surface);
+  assert.ok(
+    ratio >= 3.2,
+    `light --chart-bar-2 ${bar2} on --surface ${surface} gives ${ratio.toFixed(2)}:1, need >= 3.2:1`
+  );
+});
+
+test("a11y: light-mode --chart-bar-2 meets >= 3.2:1 on surface-2 (#eef1f4)", () => {
+  const bar2 = extractToken(css, ":root", "chart-bar-2");
+  const surface2 = extractToken(css, ":root", "surface-2");
+  assert.ok(bar2 && surface2, "tokens not found");
+  const ratio = contrastRatio(bar2, surface2);
+  assert.ok(
+    ratio >= 3.2,
+    `light --chart-bar-2 ${bar2} on --surface-2 ${surface2} gives ${ratio.toFixed(2)}:1, need >= 3.2:1`
+  );
+});
+
+test("a11y: dark-mode --chart-bar-2 meets >= 3.0:1 on dark surface-2 (#334155)", () => {
+  const bar2 = extractToken(css, '[data-theme="dark"]', "chart-bar-2");
+  const surface2 = extractToken(css, '[data-theme="dark"]', "surface-2");
+  assert.ok(bar2 && surface2, "dark tokens not found");
+  const ratio = contrastRatio(bar2, surface2);
+  assert.ok(
+    ratio >= 3.0,
+    `dark --chart-bar-2 ${bar2} on dark --surface-2 ${surface2} gives ${ratio.toFixed(2)}:1, need >= 3.0:1`
+  );
+});
+
+test("a11y: dark-mode --chart-bar-2 meets >= 3.0:1 on dark surface (#1e293b)", () => {
+  const bar2 = extractToken(css, '[data-theme="dark"]', "chart-bar-2");
+  const surface = extractToken(css, '[data-theme="dark"]', "surface");
+  assert.ok(bar2 && surface, "dark tokens not found");
+  const ratio = contrastRatio(bar2, surface);
+  assert.ok(
+    ratio >= 3.0,
+    `dark --chart-bar-2 ${bar2} on dark --surface ${surface} gives ${ratio.toFixed(2)}:1, need >= 3.0:1`
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 8: .rating-needs color meets WCAG AA (>= 4.5:1) on light surfaces
+// ---------------------------------------------------------------------------
+
+test("a11y: .rating-needs light color meets WCAG AA on surface (#ffffff)", () => {
+  const match = css.match(/\.rating-needs\s*\{\s*color:\s*(#[0-9a-fA-F]{3,8})/);
+  assert.ok(match, ".rating-needs color rule not found");
+  const color = match[1];
+  const surface = extractToken(css, ":root", "surface");
+  const ratio = contrastRatio(color, surface);
+  assert.ok(
+    ratio >= 4.5,
+    `.rating-needs ${color} on --surface ${surface} gives ${ratio.toFixed(2)}:1, need >= 4.5:1`
+  );
+});
+
+test("a11y: .rating-needs light color meets WCAG AA on surface-2 (#eef1f4)", () => {
+  const match = css.match(/\.rating-needs\s*\{\s*color:\s*(#[0-9a-fA-F]{3,8})/);
+  assert.ok(match, ".rating-needs color rule not found");
+  const color = match[1];
+  const surface2 = extractToken(css, ":root", "surface-2");
+  const ratio = contrastRatio(color, surface2);
+  assert.ok(
+    ratio >= 4.5,
+    `.rating-needs ${color} on --surface-2 ${surface2} gives ${ratio.toFixed(2)}:1, need >= 4.5:1`
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 9: aria-live regions present for dynamic content
+// ---------------------------------------------------------------------------
+
+test("a11y: #verdict-strip has aria-live=polite", () => {
+  assert.ok(
+    html.includes('id="verdict-strip"') && html.includes('aria-live="polite"'),
+    "#verdict-strip missing aria-live=polite"
+  );
+});
+
+test("a11y: #safety-score has aria-live=polite", () => {
+  const match = html.match(/id="safety-score"[^>]*aria-live="polite"|aria-live="polite"[^>]*id="safety-score"/);
+  assert.ok(match, "#safety-score missing aria-live=polite");
+});
+
+test("a11y: #webster-summary has aria-live=polite", () => {
+  const match = html.match(/id="webster-summary"[^>]*aria-live="polite"|aria-live="polite"[^>]*id="webster-summary"/);
+  assert.ok(match, "#webster-summary missing aria-live=polite");
+});
+
+// ---------------------------------------------------------------------------
+// Fix 10: Mobile touch targets >= 44px in mobile media query
+// ---------------------------------------------------------------------------
+
+test("a11y: mobile media query sets .btn min-height: 44px", () => {
+  // Find the LAST @media (max-width: 768px) block (the touch-target one at end of file)
+  const blocks = [...css.matchAll(/@media\s*\(max-width:\s*768px\)\s*\{/g)];
+  assert.ok(blocks.length > 0, "no @media (max-width: 768px) block found");
+  // Take everything from the last block start to end of file
+  const lastBlockStart = blocks[blocks.length - 1].index;
+  const mobileCss = css.slice(lastBlockStart);
+  assert.ok(
+    mobileCss.includes("min-height: 44px"),
+    "mobile media query missing min-height: 44px for touch targets"
+  );
+});
+
+test("a11y: mobile range inputs have height: 44px", () => {
+  const blocks = [...css.matchAll(/@media\s*\(max-width:\s*768px\)\s*\{/g)];
+  assert.ok(blocks.length > 0, "no @media (max-width: 768px) block found");
+  const lastBlockStart = blocks[blocks.length - 1].index;
+  const mobileCss = css.slice(lastBlockStart);
+  assert.ok(
+    mobileCss.includes('input[type="range"]') && mobileCss.includes("height: 44px"),
+    "mobile range inputs missing height: 44px"
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 11: app.js uses deriveRngStreams for dual RNG streams (live animation)
+// ---------------------------------------------------------------------------
+
+test("app.js: imports deriveRngStreams from microsim.js", () => {
+  assert.ok(
+    appJs.includes("deriveRngStreams"),
+    "app.js does not import deriveRngStreams"
+  );
+});
+
+test("app.js: live sim uses separate arrivalRand and dawdleRand streams", () => {
+  assert.ok(
+    appJs.includes("state.sim.arrivalRand") && appJs.includes("state.sim.dawdleRand"),
+    "app.js does not use separate arrivalRand/dawdleRand streams"
+  );
+  assert.ok(
+    !appJs.includes("state.sim.rand ="),
+    "app.js still uses single state.sim.rand stream"
+  );
+});
+
+test("app.js: does not import analyzePreset (dead import removed)", () => {
+  const presetsImport = appJs.match(/import\s*\{([^}]+)\}\s*from\s*["']\.\.\/src\/engine\/presets\.js["']/);
+  assert.ok(presetsImport, "presets.js import not found in app.js");
+  assert.ok(
+    !presetsImport[1].includes("analyzePreset"),
+    "app.js still imports analyzePreset (dead import)"
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Fix 12: queue95 docstring matches implementation
+// ---------------------------------------------------------------------------
+
+test("webster.js: queue95 docstring documents avgQueue + 1.645 * sqrt(avgQueue)", () => {
+  const websterSrc = readFileSync(join(rootDir, "src", "engine", "webster.js"), "utf-8");
+  const docMatch = websterSrc.match(/\/\*\*[\s\S]*?\*\/\s*export function queue95/);
+  assert.ok(docMatch, "queue95 docstring not found");
+  const doc = docMatch[0];
+  assert.ok(
+    doc.includes("avgQueue + 1.645") || doc.includes("1.645 * sqrt"),
+    "queue95 docstring does not mention 1.645 * sqrt formula"
+  );
+  assert.ok(
+    !doc.includes("1.5 * (q * C / 3600)"),
+    "queue95 docstring still references old incorrect 1.5 * formula"
   );
 });

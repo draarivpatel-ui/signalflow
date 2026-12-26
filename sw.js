@@ -4,7 +4,7 @@
  * Zero external URLs, zero network calls beyond same-origin static assets.
  */
 
-const CACHE_NAME = "signalflow-v4";
+const CACHE_NAME = "signalflow-v5";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -43,7 +43,17 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  // Cache-first: serve from cache, fall back to network, cache the result.
+  // Navigation requests: network-first with offline fallback to cached index.html.
+  // This ensures the app shell loads even when offline and the specific page
+  // is not in cache.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match("./index.html"))
+    );
+    return;
+  }
+
+  // Cache-first for all other requests: serve from cache, fall back to network.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

@@ -75,14 +75,14 @@
   </nav>
 
   <main class="content">
-    <div id="verdict-strip" class="verdict-strip" aria-label="Corridor verdict summary"></div>
+    <div id="verdict-strip" class="verdict-strip" aria-label="Corridor verdict summary" aria-live="polite"></div>
 
     <!-- Webster Timing & LOS Tab -->
     <section id="tab-webster" class="tab-panel active" role="tabpanel">
       <div class="panel-grid">
         <div class="card">
           <h2>Intersection Timing Plan</h2>
-          <div id="webster-summary" class="summary-box"></div>
+          <div id="webster-summary" class="summary-box" aria-live="polite"></div>
           <div class="table-wrap">
             <table id="webster-table">
               <thead>
@@ -159,7 +159,7 @@
       <div class="panel-grid">
         <div class="card">
           <h2>Safety Audit</h2>
-          <div id="safety-score"></div>
+          <div id="safety-score" aria-live="polite"></div>
           <div id="safety-details"></div>
         </div>
         <div class="card">

@@ -19,6 +19,22 @@ export function toCSV(rows, columns) {
         const val = row[col];
         if (val === null || val === undefined) return "";
         const str = String(val);
+
+        // CSV formula injection prevention (OWASP): string cells whose first
+        // non-whitespace character is =, +, -, or @ get a single-quote prefix
+        // so spreadsheet applications treat them as text, not formulas.
+        // Numeric-typed values (e.g. -12.3) are always safe and never prefixed.
+        if (typeof val === "string") {
+          const firstChar = str.replace(/^[\s]+/, "")[0] || "";
+          if (firstChar === "=" || firstChar === "+" || firstChar === "-" || firstChar === "@") {
+            const safe = "'" + str;
+            if (safe.includes(",") || safe.includes('"') || safe.includes("\n")) {
+              return '"' + safe.replace(/"/g, '""') + '"';
+            }
+            return safe;
+          }
+        }
+
         // Quote if contains comma, quote, or newline
         if (str.includes(",") || str.includes('"') || str.includes("\n")) {
           return '"' + str.replace(/"/g, '""') + '"';

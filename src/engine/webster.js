@@ -127,7 +127,8 @@ export function levelOfService(delaySec) {
 
 /**
  * 95th-percentile queue length (vehicles).
- * Q95 = 1.5 * (q * C / 3600) * (1 - g/C) / (1 - q/s)  (simplified HCM queue)
+ * avgQueue = (q * C / 3600) * (1 - g/C)  (average arrivals per cycle during red)
+ * Q95 = avgQueue + 1.645 * sqrt(avgQueue)  (Poisson-ish: mean + 1.645 sigma)
  * Returns Infinity when degree of saturation X >= 1.0 (oversaturated):
  * the queue grows without bound and no finite 95th percentile exists.
  */

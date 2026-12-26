@@ -240,6 +240,80 @@ test("toCSV: handles newlines in values", () => {
 });
 
 // ---------------------------------------------------------------------------
+// toCSV formula injection prevention tests
+// ---------------------------------------------------------------------------
+
+test("toCSV: neutralizes cells starting with = (formula injection)", () => {
+  const rows = [{ a: "=CMD(|calc)", b: 1 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("'=CMD(|calc)"), `expected quote prefix, got: ${csv}`);
+  assert.ok(!csv.includes("\n=CMD"), "raw = formula should not appear unprefixed");
+});
+
+test("toCSV: neutralizes cells starting with + (formula injection)", () => {
+  const rows = [{ a: "+1+1", b: 2 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("'+1+1"), `expected quote prefix, got: ${csv}`);
+});
+
+test("toCSV: neutralizes cells starting with - that are not numeric (formula injection)", () => {
+  const rows = [{ a: "-1+1", b: 2 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("'-1+1"), `expected quote prefix, got: ${csv}`);
+});
+
+test("toCSV: neutralizes cells starting with @ (formula injection)", () => {
+  const rows = [{ a: "@SUM(A1)", b: 2 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("'@SUM(A1)"), `expected quote prefix, got: ${csv}`);
+});
+
+test("toCSV: neutralizes cells with leading whitespace before = (formula injection)", () => {
+  const rows = [{ a: "  =1+1", b: 2 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("'  =1+1"), `expected quote prefix, got: ${csv}`);
+});
+
+test("toCSV: neutralizes cells with leading tab before = (formula injection)", () => {
+  const rows = [{ a: "\t=1+1", b: 2 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("'\t=1+1"), `expected quote prefix, got: ${csv}`);
+});
+
+test("toCSV: does NOT prefix numeric-typed negative numbers", () => {
+  const rows = [{ a: -12.3, b: 42 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("-12.3"), `numeric -12.3 should not be prefixed, got: ${csv}`);
+  assert.ok(!csv.includes("'-12.3"), `numeric -12.3 should not have quote prefix, got: ${csv}`);
+});
+
+test("toCSV: does NOT prefix numeric-typed positive numbers", () => {
+  const rows = [{ a: 42, b: 3.14 }];
+  const csv = toCSV(rows);
+  assert.equal(csv, "a,b\n42,3.14");
+});
+
+test("toCSV: formula-prefixed cell with comma gets quoted after prefixing", () => {
+  const rows = [{ a: "=SUM(A1,A2)", b: 1 }];
+  const csv = toCSV(rows);
+  // The prefixed value contains a comma, so it must be quoted
+  assert.ok(csv.includes("\"'=SUM(A1,A2)\""), `expected quoted prefixed value, got: ${csv}`);
+});
+
+test("toCSV: normal strings without dangerous leading chars are unchanged", () => {
+  const rows = [{ a: "hello", b: "world" }];
+  const csv = toCSV(rows);
+  assert.equal(csv, "a,b\nhello,world");
+});
+
+test("toCSV: string that starts with digit is not prefixed", () => {
+  const rows = [{ a: "123abc", b: 1 }];
+  const csv = toCSV(rows);
+  assert.ok(csv.includes("123abc"), `got: ${csv}`);
+  assert.ok(!csv.includes("'123abc"), `should not be prefixed, got: ${csv}`);
+});
+
+// ---------------------------------------------------------------------------
 // timingPlanToCSV tests
 // ---------------------------------------------------------------------------
 

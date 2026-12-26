@@ -61,7 +61,7 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 - **Deterministic simulation**: Seeded PRNG with separate arrival/dawdling streams ensures reproducible results and fair before/after comparison. Same inputs always produce same outputs, critical for engineering analysis.
 - **Offline-first**: Works without network connectivity. Ideal for field work and areas with poor connectivity.
 - **Import verification**: Automated check ensures every named ES module import resolves to a real export, preventing runtime errors.
-- **400 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, and regression tests proving optimized timing always beats baseline across all 4 presets.
+- **433 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, and regression tests proving optimized timing always beats baseline across all 4 presets.
 - **Unified cycle length**: One shared cycle per preset across Webster, green-wave, and microsim modules, eliminating contradictory timing assumptions.
 
 ## Technical Specifications
@@ -70,11 +70,11 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 |--------|-------|
 | Runtime dependencies | 0 |
 | External URLs | 0 |
-| Test count | 400 (all passing) |
-| Verification checks | 116 (all passing) |
-| Engine modules | 8 files, ~2,270 lines |
-| Application code | ~1,133 lines |
-| Test code | ~3,800 lines |
+| Test count | 433 (all passing) |
+| Verification checks | 115 (all passing) |
+| Engine modules | 8 files, ~2,285 lines |
+| Application code | ~1,135 lines |
+| Test code | ~4,134 lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
 | Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker |
@@ -96,13 +96,13 @@ The live version is at https://aariv.xyz/signalflow/.
 ## Verification Commands
 
 ```
-npm test        # Run 400 deterministic unit tests
-npm run check   # Run 116 verification checks
+npm test        # Run 433 deterministic unit tests
+npm run check   # Run 115 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (400 tests) and verification script (116 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (433 tests) and verification script (115 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

@@ -12,8 +12,8 @@
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-contrast: #ffffff;
-  --green: #27ae60;
-  --yellow: #f39c12;
+  --green: #1c7a42;
+  --yellow: #92400e;
   --red: #b91c1c;
   --los-a: #d4edda;
   --los-b: #e2f0d9;
@@ -22,7 +22,7 @@
   --los-e: #f8d7da;
   --los-f: #f5c6cb;
   --chart-bar-1: #2563eb;
-  --chart-bar-2: #94a3b8;
+  --chart-bar-2: #64748b;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   --verdict-good: #1e8449;
   --verdict-ok: #b45309;
@@ -50,7 +50,7 @@
   --los-e: #450a0a;
   --los-f: #4c0519;
   --chart-bar-1: #60a5fa;
-  --chart-bar-2: #64748b;
+  --chart-bar-2: #94a3b8;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   --verdict-good: #4ade80;
   --verdict-ok: #fbbf24;
@@ -296,7 +296,7 @@ tbody tr:hover { background: var(--surface-2); }
 .safety-rating { text-align: center; font-size: 18px; font-weight: 600; margin-bottom: 16px; }
 .rating-safe { color: var(--green); }
 .rating-adequate { color: var(--yellow); }
-.rating-needs { color: #ea580c; }
+.rating-needs { color: #c2410c; }
 [data-theme="dark"] .rating-needs { color: #fb923c; }
 .rating-hazardous { color: var(--red); }
 
@@ -490,4 +490,58 @@ tbody tr:hover { background: var(--surface-2); }
 .workbench-reset {
   padding: 4px 10px;
   font-size: 12px;
+}
+
+/* Mobile touch targets: WCAG 2.5.5 (AAA) 44x44px, WCAG 2.5.8 (AA) 24x24px minimum.
+   All interactive controls get >= 44px min-height on viewports <= 768px. */
+@media (max-width: 768px) {
+  .btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+  .btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 10px;
+  }
+  .preset-btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+  .tab {
+    min-height: 44px;
+    padding: 12px 16px;
+  }
+  .workbench-control input[type="range"] {
+    width: 120px;
+    height: 44px;
+    cursor: pointer;
+  }
+  .workbench-control input[type="number"] {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 14px;
+  }
+  .workbench-control select {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 14px;
+  }
+  .workbench-reset {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .sim-controls .btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+  .export-row .btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+  .demo-box .demo-actions .btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
 }

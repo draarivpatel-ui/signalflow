@@ -4,7 +4,7 @@
  * Zero external URLs, zero network calls beyond same-origin static assets.
  */
 
-const CACHE_NAME = "signalflow-v3";
+const CACHE_NAME = "signalflow-v4";
 
 const PRECACHE_ASSETS = [
   "./",

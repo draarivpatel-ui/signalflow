@@ -1072,7 +1072,17 @@ function showDemoStep() {
         ${isLast ? "" : '<button class="btn btn-accent" id="demo-next" type="button">Next</button>'}
       </div>
     </div>`;
-  document.body.appendChild(overlay);
+  // Insert directly after #verdict-strip so that on mobile (where CSS makes
+  // .demo-overlay position: static) the card renders in normal document flow
+  // below the verdict strip with zero overlap. On desktop the overlay is
+  // position: fixed and docked to the viewport bottom, so DOM position does
+  // not affect its visual placement.
+  const verdictStrip = document.getElementById("verdict-strip");
+  if (verdictStrip && verdictStrip.parentNode) {
+    verdictStrip.parentNode.insertBefore(overlay, verdictStrip.nextSibling);
+  } else {
+    document.body.appendChild(overlay);
+  }
 
   document.getElementById("demo-close").addEventListener("click", () => {
     cancelDemo();

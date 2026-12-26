@@ -61,7 +61,7 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 - **Deterministic simulation**: Seeded PRNG with separate arrival/dawdling streams ensures reproducible results and fair before/after comparison. Same inputs always produce same outputs, critical for engineering analysis.
 - **Offline-first**: Works without network connectivity. Ideal for field work and areas with poor connectivity.
 - **Import verification**: Automated check ensures every named ES module import resolves to a real export, preventing runtime errors.
-- **385 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, and regression tests proving optimized timing always beats baseline across all 4 presets.
+- **400 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, and regression tests proving optimized timing always beats baseline across all 4 presets.
 - **Unified cycle length**: One shared cycle per preset across Webster, green-wave, and microsim modules, eliminating contradictory timing assumptions.
 
 ## Technical Specifications
@@ -70,11 +70,11 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 |--------|-------|
 | Runtime dependencies | 0 |
 | External URLs | 0 |
-| Test count | 385 (all passing) |
-| Verification checks | 112 (all passing) |
+| Test count | 400 (all passing) |
+| Verification checks | 116 (all passing) |
 | Engine modules | 8 files, ~2,270 lines |
-| Application code | ~1,120 lines |
-| Test code | ~3,560 lines |
+| Application code | ~1,133 lines |
+| Test code | ~3,800 lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
 | Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker |
@@ -88,7 +88,7 @@ The app uses ES modules, which browsers block on `file://` URLs. Serve the direc
 3. Select a preset scenario from the top bar.
 4. Adjust workbench controls (volume, speed, spacing, LPI) to explore scenarios.
 5. Navigate between the four analysis tabs.
-6. Click "Show me" for a walkthrough (docked bar does not block interaction).
+6. Click "Show me" for a walkthrough (docked bar on desktop, inline card on mobile; never covers the verdict strip).
 7. Export results as CSV, JSON, or printable HTML reports.
 
 The live version is at https://aariv.xyz/signalflow/.
@@ -96,13 +96,13 @@ The live version is at https://aariv.xyz/signalflow/.
 ## Verification Commands
 
 ```
-npm test        # Run 385 deterministic unit tests
-npm run check   # Run 112 verification checks
+npm test        # Run 400 deterministic unit tests
+npm run check   # Run 116 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (385 tests) and verification script (112 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (400 tests) and verification script (116 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

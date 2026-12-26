@@ -39,10 +39,10 @@ Then open http://localhost:8000 (or the URL printed by `npx serve`).
 The live version is at https://aariv.xyz/signalflow/.
 
 ```
-# Run the test suite (385 tests)
+# Run the test suite (400 tests)
 npm test
 
-# Run the verification script (112 checks)
+# Run the verification script (116 checks)
 npm run check
 ```
 
@@ -76,6 +76,7 @@ signalflow-urbanforge/
     presets-export.test.js Preset and export format tests
     integration.test.js   Import resolution and cross-module tests
     verdict.test.js       Verdict strip formatter tests
+    a11y-polish.test.js   WCAG contrast, favicon, cache, overlay regression tests
   scripts/
     check.js              Verification script (syntax, imports, URLs, etc.)
   package.json
@@ -104,8 +105,8 @@ All presets share one cycle length across Webster timing, green-wave optimizatio
 ## Verification
 
 ```
-npm test        # 385 deterministic unit tests via node --test
-npm run check   # 112 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm test        # 400 deterministic unit tests via node --test
+npm run check   # 116 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -123,15 +124,15 @@ The check script verifies:
 | Metric | Value |
 |--------|-------|
 | Engine modules | 8 files, ~2,270 lines |
-| Application (js/app.js) | ~1,120 lines |
-| Test suite | 8 files, ~3,560 lines, 385 tests |
-| Verification script | 112 automated checks |
+| Application (js/app.js) | ~1,133 lines |
+| Test suite | 9 files, ~3,800 lines, 400 tests |
+| Verification script | 116 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (385 tests, 112 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (400 tests, 116 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

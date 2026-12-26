@@ -14,7 +14,7 @@
   --accent-contrast: #ffffff;
   --green: #27ae60;
   --yellow: #f39c12;
-  --red: #e74c3c;
+  --red: #b91c1c;
   --los-a: #d4edda;
   --los-b: #e2f0d9;
   --los-c: #fff3cd;
@@ -386,8 +386,11 @@ tbody tr:hover { background: var(--surface-2); }
   .verdict-item .verdict-value { font-size: 13px; }
 }
 
-/* Demo walkthrough: docked non-blocking bar at the bottom of the viewport.
-   Does NOT cover page content. */
+/* Demo walkthrough: on desktop, a docked non-blocking bar at the bottom of
+   the viewport. On mobile (<= 768px), an inline compact card in normal
+   document flow directly below #verdict-strip. Never covers the verdict
+   strip on any viewport. The overlay element is inserted into the DOM
+   immediately after #verdict-strip by showDemoStep() in js/app.js. */
 .demo-overlay {
   position: fixed;
   bottom: 0;
@@ -398,6 +401,24 @@ tbody tr:hover { background: var(--surface-2); }
   justify-content: center;
   pointer-events: none;
   padding: 0 16px 16px;
+}
+
+@media (max-width: 768px) {
+  .demo-overlay {
+    position: static;
+    padding: 0 0 12px;
+  }
+  .demo-overlay .demo-box {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+    max-width: none;
+    box-shadow: var(--shadow);
+  }
+  .demo-overlay .demo-box .demo-actions {
+    justify-content: flex-end;
+  }
 }
 .demo-box {
   pointer-events: auto;

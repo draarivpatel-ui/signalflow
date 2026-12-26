@@ -15,7 +15,7 @@ SignalFlow is a zero-dependency, offline-first traffic engineering workbench tha
 
 2. **Corridor Green-Wave Progression**: True intersecting progression bandwidth calculation, optimal signal offset solver `phi_k = (d_k / v) mod C`, brute-force and coordinate-descent offset optimization for 3 to 6 intersection arterials, and time-space diagram trajectory generation.
 
-3. **Seeded Nagel-Schreckenberg Microsimulation**: Deterministic cellular-automaton traffic simulator with acceleration, safe-gap braking, stochastic dawdling, and red/green signal stops. Two independent seeded RNG streams (arrivals vs dawdling) guarantee before/after comparisons see identical vehicle arrivals. Same seed produces byte-identical telemetry. Reports average speed, throughput, total stops, idle CO2 emissions (0.8 g/s per EPA idle factors), and pedestrian crossing wait time.
+3. **Continuous-Position NaSch-Inspired Microsimulation**: Deterministic mesoscopic traffic simulator with continuous (fractional) positions and velocities inspired by the Nagel-Schreckenberg cellular automaton, featuring acceleration, safe-gap braking, stochastic dawdling, and red/green signal stops. Two independent seeded RNG streams (arrivals vs dawdling) guarantee before/after comparisons see identical vehicle arrivals. Same seed produces byte-identical telemetry. Reports average speed, throughput, total stops, idle CO2 emissions (0.8 g/s per EPA idle factors), and pedestrian crossing wait time.
 
 4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.07 m/s`), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring with monotonic turning-volume response, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
 
@@ -38,10 +38,10 @@ Then open http://localhost:8000 (or the URL printed by `npx serve`).
 The live version is at https://aariv.xyz/signalflow/.
 
 ```
-# Run the test suite (344 tests)
+# Run the test suite (352 tests)
 npm test
 
-# Run the verification script (79 checks)
+# Run the verification script (99 checks)
 npm run check
 ```
 
@@ -53,6 +53,7 @@ Requires Node.js >= 18 for tests and checks. The app itself runs in any browser 
 signalflow-urbanforge/
   index.html              Main application page
   styles.css              Light + dark theme styles
+  sw.js                   Service worker (offline-first cache)
   js/
     app.js                Application entry point (ES module)
   src/
@@ -60,7 +61,7 @@ signalflow-urbanforge/
       rng.js              mulberry32 seeded PRNG, clamp, round
       webster.js          Webster timing + HCM delay model
       greenwave.js        Green-wave offset optimizer + time-space
-      microsim.js         Nagel-Schreckenberg microsimulator
+      microsim.js         Continuous-position NaSch-inspired microsimulator
       safety.js           School-zone safety + LPI analyzer
       presets.js          4 realistic urban presets
       export.js           CSV/JSON/HTML export
@@ -100,8 +101,8 @@ All presets share one cycle length across Webster timing, green-wave optimizatio
 ## Verification
 
 ```
-npm test        # 344 deterministic unit tests via node --test
-npm run check   # 79 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm test        # 352 deterministic unit tests via node --test
+npm run check   # 99 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -111,23 +112,23 @@ The check script verifies:
 4. Zero unseeded randomness (Math.random) in engine, app, and tests
 5. `.nojekyll` exists and is 0 bytes
 6. Zero absolute path leaks in tracked files
-7. Zero em dashes or en dashes in README.md and DEVPOST_SUBMISSION_PACK.md
+7. Zero em dashes or en dashes in ALL tracked code and docs
 8. AI-assisted development disclosure present in both docs
 
 ## Code Statistics
 
 | Metric | Value |
 |--------|-------|
-| Engine modules | 7 files, ~2,078 lines |
-| Application (js/app.js) | ~1,030 lines |
-| Test suite | 7 files, ~3,036 lines, 344 tests |
-| Verification script | 79 automated checks |
+| Engine modules | 7 files, ~2,100 lines |
+| Application (js/app.js) | ~1,080 lines |
+| Test suite | 7 files, ~3,100 lines, 352 tests |
+| Verification script | 99 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (344 tests, 79 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (352 tests, 99 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

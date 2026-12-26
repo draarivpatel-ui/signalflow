@@ -32,10 +32,10 @@ SignalFlow is a zero-dependency, offline-first web application that combines fou
 - Time-space diagram trajectory generator with stop and delay tracking; vehicles never depart the first signal on red
 - Before/after comparison: simultaneous vs optimized offsets
 
-### 3. Seeded Nagel-Schreckenberg Microsimulation (`src/engine/microsim.js`)
+### 3. Continuous-Position NaSch-Inspired Microsimulation (`src/engine/microsim.js`)
 
-- Deterministic cellular-automaton traffic simulator using mulberry32 PRNG
-- Four NaSch rules: acceleration, safe-gap braking, stochastic dawdling, randomization
+- Deterministic mesoscopic traffic simulator using continuous (fractional) positions and velocities inspired by the Nagel-Schreckenberg cellular automaton, with mulberry32 PRNG
+- NaSch-inspired rules: acceleration, safe-gap braking, stochastic dawdling, randomization
 - Two independent seeded RNG streams: vehicle arrivals and random braking never share state, so before/after comparisons simulate the exact same vehicles at identical schedule times
 - Multi-intersection corridor with red/green signal stops; vMax derived from green-wave cruise speed so the sim matches the planned progression speed
 - Live metrics: average speed (km/h), throughput (veh/hr), total stops, idle CO2 (0.8 g/s per EPA idle factors), moving CO2 (g/km), pedestrian wait time (s)
@@ -60,7 +60,7 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 - **Deterministic simulation**: Seeded PRNG with separate arrival/dawdling streams ensures reproducible results and fair before/after comparison. Same inputs always produce same outputs, critical for engineering analysis.
 - **Offline-first**: Works without network connectivity. Ideal for field work and areas with poor connectivity.
 - **Import verification**: Automated check ensures every named ES module import resolves to a real export, preventing runtime errors.
-- **344 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, and regression tests proving optimized timing always beats baseline across all 4 presets.
+- **352 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, and regression tests proving optimized timing always beats baseline across all 4 presets.
 - **Unified cycle length**: One shared cycle per preset across Webster, green-wave, and microsim modules, eliminating contradictory timing assumptions.
 
 ## Technical Specifications
@@ -69,14 +69,14 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 |--------|-------|
 | Runtime dependencies | 0 |
 | External URLs | 0 |
-| Test count | 344 (all passing) |
-| Verification checks | 79 (all passing) |
-| Engine modules | 7 files, ~2,078 lines |
-| Application code | ~1,030 lines |
-| Test code | ~3,036 lines |
+| Test count | 352 (all passing) |
+| Verification checks | 99 (all passing) |
+| Engine modules | 7 files, ~2,100 lines |
+| Application code | ~1,080 lines |
+| Test code | ~3,100 lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
-| Browser APIs required | ES modules, Canvas, SVG, localStorage |
+| Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker |
 
 ## How to Run
 
@@ -95,13 +95,13 @@ The live version is at https://aariv.xyz/signalflow/.
 ## Verification Commands
 
 ```
-npm test        # Run 344 deterministic unit tests
-npm run check   # Run 79 verification checks
+npm test        # Run 352 deterministic unit tests
+npm run check   # Run 99 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (344 tests) and verification script (79 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (352 tests) and verification script (99 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

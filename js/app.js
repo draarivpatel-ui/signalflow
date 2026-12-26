@@ -202,6 +202,14 @@ async function loadPreset(id) {
 /**
  * Build a modified preset from the base preset + workbench overrides,
  * then run the full analysis pipeline on it.
+ *
+ * Timing consistency: Webster computes per-phase green splits for a single
+ * intersection. Green-Wave and Microsim use corridor-level greens (green
+ * duration for the coordinated through direction at each intersection).
+ * These are distinct concepts. When workbench controls change the Webster
+ * plan, we scale the corridor-level preset greens by the ratio of the new
+ * Webster effective green to the baseline effective green, so all three
+ * modules stay consistent and never contradict each other.
  */
 async function rerunAnalysis() {
   const base = getPreset(state.activePreset);
@@ -243,6 +251,21 @@ async function rerunAnalysis() {
 
   const timingPlan = webster.intersectionTimingPlan(modified.webster);
   const C = timingPlan.cycleLength;
+
+  // Propagate timing consistency: scale corridor-level greens by the ratio
+  // of modified-to-baseline Webster effective green. This keeps Green-Wave
+  // and Microsim greens consistent with the Webster plan when volume changes.
+  const baseTimingPlan = webster.intersectionTimingPlan(base.webster);
+  const greenScale =
+    baseTimingPlan.effectiveGreen > 0
+      ? timingPlan.effectiveGreen / baseTimingPlan.effectiveGreen
+      : 1.0;
+  const propagatedGreens = modified.greenwave.greens.map((g) =>
+    Math.max(1, Math.round(g * greenScale))
+  );
+  // Clamp greens to not exceed the cycle length.
+  const clampedGreens = propagatedGreens.map((g) => Math.min(g, Math.floor(C)));
+  modified.greenwave.greens = clampedGreens;
 
   const gwCfg = {
     numIntersections: modified.greenwave.numIntersections,
@@ -368,7 +391,14 @@ function syncWorkbenchFromPreset() {
 // ---------------------------------------------------------------------------
 
 function renderAll() {
-  renderActiveTab();
+  // Render ALL tabs on every analysis update so switching tabs never shows
+  // a blank panel. Each render function targets its own DOM subtree, so
+  // rendering hidden tabs is safe and cheap.
+  if (!state.analysis) return;
+  renderWebster();
+  renderGreenwave();
+  renderMicrosim();
+  renderSafety();
 }
 
 function renderActiveTab() {
@@ -395,11 +425,13 @@ function renderWebster() {
 
   // Summary
   const summary = document.getElementById("webster-summary");
+  const fmtDelay = (v) => (v === Infinity ? "∞" : Number(v).toFixed(1));
+  const fmtQ95 = (v) => (v === Infinity ? "∞" : Number(v).toFixed(1));
   summary.innerHTML = `
-    <div class="summary-item"><span class="label">Cycle Length</span><span class="value">${tp.cycleLength}s</span></div>
-    <div class="summary-item"><span class="label">Effective Green</span><span class="value">${tp.effectiveGreen}s</span></div>
+    <div class="summary-item"><span class="label">Cycle Length</span><span class="value">${Number(tp.cycleLength).toFixed(1)}s</span></div>
+    <div class="summary-item"><span class="label">Effective Green</span><span class="value">${Number(tp.effectiveGreen).toFixed(1)}s</span></div>
     <div class="summary-item"><span class="label">Sum Y</span><span class="value">${tp.Y}</span></div>
-    <div class="summary-item"><span class="label">Avg Delay</span><span class="value">${tp.intersectionDelay}s</span></div>
+    <div class="summary-item"><span class="label">Avg Delay</span><span class="value">${fmtDelay(tp.intersectionDelay)}s</span></div>
     <div class="summary-item"><span class="label">Intersection LOS</span><span class="value"><span class="los-badge los-${tp.intersectionLos}">${tp.intersectionLos}</span></span></div>
     ${tp.oversaturated ? '<div class="summary-item"><span class="label">Status</span><span class="value" style="color:var(--red)">Oversaturated</span></div>' : ""}
   `;
@@ -412,13 +444,13 @@ function renderWebster() {
       <td>${escapeHtml(p.name)}</td>
       <td>${p.q}</td>
       <td>${p.s}</td>
-      <td>${p.g.toFixed(1)}</td>
-      <td>${p.capacity.toFixed(0)}</td>
-      <td>${p.X.toFixed(3)}</td>
-      <td>${p.delay.toFixed(1)}</td>
+      <td>${Number(p.g).toFixed(1)}</td>
+      <td>${Number(p.capacity).toFixed(0)}</td>
+      <td>${p.X === Infinity ? "∞" : Number(p.X).toFixed(3)}</td>
+      <td>${fmtDelay(p.delay)}</td>
       <td><span class="los-badge los-${p.los}">${p.los}</span></td>
-      <td>${p.queue95.toFixed(1)}</td>
-      <td>${p.spillbackM.toFixed(1)}</td>
+      <td>${fmtQ95(p.queue95)}</td>
+      <td>${p.spillbackM === Infinity ? "∞" : Number(p.spillbackM).toFixed(1)}</td>
     </tr>`
     )
     .join("");
@@ -429,19 +461,25 @@ function renderWebster() {
 
 function renderDelayChart(tp) {
   const container = document.getElementById("webster-chart");
-  const maxDelay = Math.max(...tp.phases.map((p) => p.delay), 1);
+  const finiteDelays = tp.phases.map((p) => (p.delay === Infinity ? 0 : p.delay));
+  const maxDelay = Math.max(...finiteDelays, 1);
   const rows = tp.phases
     .map((p) => {
-      const d1Pct = (p.d1 / maxDelay) * 100;
-      const d2Pct = (p.d2 / maxDelay) * 100;
+      const isInf = p.delay === Infinity;
+      const d1Pct = isInf ? 0 : (p.d1 / maxDelay) * 100;
+      const d2Pct = isInf ? 100 : (p.d2 / maxDelay) * 100;
+      const delayLabel = isInf ? "∞" : `${p.delay.toFixed(1)}s`;
+      const title = isInf
+        ? "Oversaturated: unbounded delay"
+        : `Uniform: ${p.d1.toFixed(1)}s + Overflow: ${p.d2.toFixed(1)}s`;
       return `
       <div class="bar-row">
         <span class="bar-label">${escapeHtml(p.name)}</span>
-        <div class="bar-track" title="Uniform: ${p.d1.toFixed(1)}s + Overflow: ${p.d2.toFixed(1)}s">
+        <div class="bar-track" title="${title}">
           <div class="bar-fill" style="width:${d1Pct}%;background:var(--chart-bar-1);display:inline-block"></div>
           <div class="bar-fill" style="width:${d2Pct}%;background:var(--yellow);display:inline-block"></div>
         </div>
-        <span class="bar-value">${p.delay.toFixed(1)}s <span class="los-badge los-${p.los}">${p.los}</span></span>
+        <span class="bar-value">${delayLabel} <span class="los-badge los-${p.los}">${p.los}</span></span>
       </div>`;
     })
     .join("");
@@ -496,18 +534,18 @@ function renderTimeSpaceDiagram(gw) {
     const g = greens[k] || C / 2;
 
     // Draw green bands for "after" offsets across enough cycles to cover tMax.
-    // Handle wrap-around: a green interval [startT, startT+g) that crosses a
-    // cycle boundary is split into two visible segments.
+    // Start at cycle = -1 so wrapped green bands from the prior cycle render
+    // cleanly from t = 0. Clamp all rects to [0, timeHorizon].
     const numCycles = Math.ceil(tMax / C) + 1;
-    for (let cycle = 0; cycle < numCycles; cycle++) {
+    for (let cycle = -1; cycle < numCycles; cycle++) {
       const baseT = offsetsAfter[k] + cycle * C;
       const endT = baseT + g;
       // Segment 1: [baseT, min(endT, (cycle+1)*C))
-      const seg1Start = baseT;
-      const seg1End = Math.min(endT, (cycle + 1) * C);
-      if (seg1Start < tMax && seg1End > 0) {
-        const y1 = yScale(Math.max(0, seg1Start));
-        const y2 = yScale(Math.min(tMax, seg1End));
+      const seg1Start = Math.max(0, baseT);
+      const seg1End = Math.min(endT, (cycle + 1) * C, tMax);
+      if (seg1Start < seg1End) {
+        const y1 = yScale(seg1Start);
+        const y2 = yScale(seg1End);
         if (y2 > y1) {
           svgParts.push(
             `<rect x="${x - 4}" y="${y1}" width="8" height="${Math.max(1, y2 - y1)}" fill="var(--green)" opacity="0.55" rx="2"/>`
@@ -516,11 +554,11 @@ function renderTimeSpaceDiagram(gw) {
       }
       // Segment 2 (wrap-around): [cycle*C, endT - C) if endT > (cycle+1)*C
       if (endT > (cycle + 1) * C) {
-        const seg2Start = (cycle + 1) * C;
-        const seg2End = endT;
-        if (seg2Start < tMax) {
-          const y1 = yScale(Math.max(0, seg2Start));
-          const y2 = yScale(Math.min(tMax, seg2End));
+        const seg2Start = Math.max(0, (cycle + 1) * C);
+        const seg2End = Math.min(endT, tMax);
+        if (seg2Start < seg2End) {
+          const y1 = yScale(seg2Start);
+          const y2 = yScale(seg2End);
           if (y2 > y1) {
             svgParts.push(
               `<rect x="${x - 4}" y="${y1}" width="8" height="${Math.max(1, y2 - y1)}" fill="var(--green)" opacity="0.55" rx="2"/>`
@@ -730,9 +768,25 @@ function initSimCanvas() {
 function drawSimCanvas() {
   const canvas = document.getElementById("microsim-canvas");
   if (!canvas || !state.sim.corridor) return;
+
+  // DPR-aware backing store: size canvas.width/height to CSS size * devicePixelRatio
+  // so signals, vehicles, and text render razor-sharp with zero stretching.
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  if (rect.width > 0 && rect.height > 0) {
+    const bw = Math.round(rect.width * dpr);
+    const bh = Math.round(rect.height * dpr);
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+  }
+
   const ctx = canvas.getContext("2d");
-  const W = canvas.width;
-  const H = canvas.height;
+  // Scale the context so all drawing uses CSS pixel coordinates.
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = rect.width > 0 ? rect.width : canvas.width / dpr;
+  const H = rect.height > 0 ? rect.height : canvas.height / dpr;
   const corridor = state.sim.corridor;
 
   const styles = getComputedStyle(document.documentElement);
@@ -1023,6 +1077,13 @@ async function init() {
   initDemo();
   initSimControls();
   document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+
+  // Register service worker for offline-first caching.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      // Registration failure is non-fatal; the app still works online.
+    });
+  }
 
   await loadPreset(state.activePreset);
 }

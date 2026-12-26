@@ -9,7 +9,8 @@
  *  4. Zero Math.random() in engine, app, and tests
  *  5. .nojekyll exists and is 0 bytes
  *  6. Zero /Users/ paths in tracked files
- *  7. Zero em dashes (—) or en dashes (–) in README.md and DEVPOST_SUBMISSION_PACK.md
+ *  7. Zero em dashes (\u2014) or en dashes (\u2013) in ALL tracked code and docs
+ *  8. AI disclosure present in docs
  *
  * Exit code 0 = all checks pass, 1 = at least one failure.
  */
@@ -298,21 +299,32 @@ for (const f of scanFiles) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Zero em/en dashes in README.md and DEVPOST_SUBMISSION_PACK.md
+// 7. Zero em/en dashes in ALL tracked code and docs
 // ---------------------------------------------------------------------------
 
-console.log("\n[7] Em/en dash scan in docs");
+console.log("\n[7] Em/en dash scan (all tracked files)");
 
-const docFiles = ["README.md", "DEVPOST_SUBMISSION_PACK.md"];
-for (const doc of docFiles) {
-  const fPath = join(rootDir, doc);
-  check(`no em/en dashes in ${doc}`, () => {
-    assert(existsSync(fPath), `${doc} not found`);
-    const src = readFileSync(fPath, "utf-8");
-    const hasEmDash = src.includes("\u2014"); // —
-    const hasEnDash = src.includes("\u2013"); // –
-    assert(!hasEmDash, "contains em dash (—)");
-    assert(!hasEnDash, "contains en dash (–)");
+const dashScanFiles = [
+  ...walk(join(rootDir, "src"), [".js"]),
+  ...walk(join(rootDir, "js"), [".js"]),
+  ...walk(join(rootDir, "scripts"), [".js"]),
+  ...walk(join(rootDir, "tests"), [".js"]),
+  join(rootDir, "index.html"),
+  join(rootDir, "styles.css"),
+  join(rootDir, "sw.js"),
+  join(rootDir, "package.json"),
+  join(rootDir, "README.md"),
+  join(rootDir, "DEVPOST_SUBMISSION_PACK.md"),
+].filter((f) => existsSync(f));
+
+for (const f of dashScanFiles) {
+  const rel = relative(rootDir, f);
+  check(`no em/en dashes in ${rel}`, () => {
+    const src = readFileSync(f, "utf-8");
+    const hasEmDash = src.includes("\u2014");
+    const hasEnDash = src.includes("\u2013");
+    assert(!hasEmDash, "contains em dash (\\u2014)");
+    assert(!hasEnDash, "contains en dash (\\u2013)");
   });
 }
 
@@ -322,6 +334,7 @@ for (const doc of docFiles) {
 
 console.log("\n[8] AI disclosure check");
 
+const docFiles = ["README.md", "DEVPOST_SUBMISSION_PACK.md"];
 for (const doc of docFiles) {
   const fPath = join(rootDir, doc);
   check(`AI disclosure present in ${doc}`, () => {

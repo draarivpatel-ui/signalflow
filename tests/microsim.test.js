@@ -455,3 +455,73 @@ test("compareTimingPlans: identical plans give zero delta", () => {
   assert.equal(delta.totalStops, 0);
   assert.equal(delta.totalCO2Grams, 0);
 });
+
+// ---------------------------------------------------------------------------
+// Regression tests for pendingArrivals counter (fix #4) and warmup throughput (fix #5)
+// ---------------------------------------------------------------------------
+
+test("runMicrosim: pendingArrivals counter prevents dropped bursts", () => {
+  // High inflow with a slow corridor: cell 0 stays occupied for many steps.
+  // The old boolean pendingSpawn would drop all but one arrival during a burst.
+  // The integer pendingArrivals counter queues them all.
+  const c = createCorridor({
+    numCells: 50,
+    signalPositions: [49],
+    offsets: [0],
+    greens: [1], // almost always red -> vehicles pile up at cell 0
+    cycleLength: 100,
+    vMax: 1,
+    p: 0,
+    seed: 42,
+  });
+  const { summary } = runMicrosim(c, { steps: 200, inflowProb: 0.5, warmupSteps: 0 });
+  // With inflowProb=0.5 over 200 steps, ~100 arrivals are scheduled.
+  // All scheduled arrivals must eventually spawn (none silently dropped).
+  // totalVehiclesSpawned + pendingArrivalsRemaining should equal totalScheduledArrivals.
+  assert.equal(
+    summary.totalVehiclesSpawned + summary.pendingArrivalsRemaining,
+    summary.totalScheduledArrivals,
+    "spawned + pending must equal scheduled (no silent drops)"
+  );
+});
+
+test("runMicrosim: warmup exits never inflate throughput", () => {
+  // Run with warmup. Vehicles that exit during warmup must NOT be counted
+  // in the throughput numerator.
+  const c = createCorridor({
+    numCells: 30,
+    signalPositions: [29],
+    offsets: [0],
+    greens: [30],
+    cycleLength: 30,
+    vMax: 5,
+    p: 0,
+    seed: 123,
+  });
+  // Short corridor, high vMax, always green -> vehicles exit quickly during warmup.
+  const withWarmup = runMicrosim(c, { steps: 200, inflowProb: 0.3, warmupSteps: 100 });
+  const withoutWarmup = runMicrosim(c, { steps: 100, inflowProb: 0.3, warmupSteps: 0 });
+
+  // The throughput with warmup should be based only on post-warmup exits.
+  // activeExited must be <= totalExited (warmup exits are excluded from active).
+  assert.ok(
+    withWarmup.summary.activeExited <= withWarmup.summary.totalExited,
+    "activeExited cannot exceed totalExited"
+  );
+
+  // Throughput = activeExited / activeSteps * 3600
+  const expectedThroughput = (withWarmup.summary.activeExited / withWarmup.summary.activeSteps) * 3600;
+  assert.ok(
+    Math.abs(withWarmup.summary.throughputVehHr - expectedThroughput) < 0.2,
+    `throughput ${withWarmup.summary.throughputVehHr} != expected ${expectedThroughput}`
+  );
+});
+
+test("runMicrosim: summary includes activeExited and pendingArrivalsRemaining", () => {
+  const c = createCorridor(baseCorridorCfg);
+  const { summary } = runMicrosim(c, { steps: 100, inflowProb: 0.2, warmupSteps: 10 });
+  assert.ok("activeExited" in summary);
+  assert.ok("pendingArrivalsRemaining" in summary);
+  assert.ok(typeof summary.activeExited === "number");
+  assert.ok(typeof summary.pendingArrivalsRemaining === "number");
+});

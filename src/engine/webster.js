@@ -68,8 +68,11 @@ export function allocateGreens(cycleLength, totalLostTime, flowRatios) {
 /**
  * Degree of saturation for a lane group.
  * X = q / (s * g/C) = q*C / (s*g)
+ * Returns 0 when there is no demand (q <= 0), Infinity when demand exists
+ * but capacity is zero (s <= 0, g <= 0, or C <= 0).
  */
 export function degreeOfSaturation(q, s, g, C) {
+  if (q <= 0) return 0;
   if (s <= 0 || g <= 0 || C <= 0) return Infinity;
   return (q * C) / (s * g);
 }
@@ -90,12 +93,14 @@ export function uniformDelay(C, g, X) {
  * Webster overflow (random + oversaturation) delay (d2).
  * d2 = 900*T*((X-1) + sqrt((X-1)^2 + (8*k*I*X)/(c*T)))
  * Simplified with T=0.25h (15-min analysis), k=0.5, I=1.
+ * Returns Infinity when capacity <= 0 with positive demand (zero-capacity
+ * approach can never serve arriving vehicles, so delay is unbounded).
  */
 export function overflowDelay(X, capacity, T = 0.25, k = 0.5, I = 1.0) {
-  if (capacity <= 0) return 0;
+  if (capacity <= 0) return X > 0 ? Infinity : 0;
   const c = capacity; // veh/hr
   const cT = c * T;
-  if (cT <= 0) return 0;
+  if (cT <= 0) return X > 0 ? Infinity : 0;
   const xMinus1 = X - 1;
   const inner = xMinus1 * xMinus1 + (8 * k * I * X) / cT;
   return 900 * T * (xMinus1 + Math.sqrt(inner));
@@ -123,18 +128,20 @@ export function levelOfService(delaySec) {
 /**
  * 95th-percentile queue length (vehicles).
  * Q95 = 1.5 * (q * C / 3600) * (1 - g/C) / (1 - q/s)  (simplified HCM queue)
- * Falls back to a storage-based estimate when oversaturated.
+ * Returns Infinity when degree of saturation X >= 1.0 (oversaturated):
+ * the queue grows without bound and no finite 95th percentile exists.
  */
 export function queue95(q, s, g, C) {
+  const X = degreeOfSaturation(q, s, g, C);
+  if (X >= 1.0) {
+    // Oversaturated: queue grows unbounded; no finite Q95 exists.
+    return Infinity;
+  }
   // Average arrivals per cycle
   const arrivalsPerCycle = (q * C) / 3600;
   const redRatio = 1 - g / C;
-  if (q >= s) {
-    // Oversaturated: queue grows unbounded; return per-cycle buildup
-    return arrivalsPerCycle * redRatio * 2;
-  }
   const denom = 1 - q / s;
-  if (denom <= 0) return arrivalsPerCycle * redRatio * 2;
+  if (denom <= 0) return Infinity;
   const avgQueue = arrivalsPerCycle * redRatio;
   // 95th percentile approx: mean + 1.645 * std (Poisson-ish)
   const std = Math.sqrt(avgQueue);
@@ -157,11 +164,51 @@ export function queueSpillbackMeters(queueVeh, metersPerVeh = 7.5) {
  * @param {number} params.g - effective green (s)
  * @param {number} params.C - cycle length (s)
  * @param {number} [params.T] - analysis period (hr), default 0.25
- * @returns {object} analysis result
+ * @returns {object} analysis result. When capacity <= 0 with q > 0,
+ *   delay and queue95 are Infinity and LOS is 'F'.
  */
 export function analyzeApproach({ q, s, g, C, T = 0.25 }) {
   const capacity = (s * g) / C;
   const X = degreeOfSaturation(q, s, g, C);
+
+  // No demand: no delay, LOS A.
+  if (q <= 0) {
+    return {
+      q,
+      s,
+      g,
+      C,
+      capacity: round(capacity, 1),
+      X: 0,
+      d1: 0,
+      d2: 0,
+      delay: 0,
+      los: "A",
+      queue95: 0,
+      spillbackM: 0,
+      oversaturated: false,
+    };
+  }
+
+  // Zero capacity with positive demand: infinite delay, LOS F, growing queue.
+  if (capacity <= 0 && q > 0) {
+    return {
+      q,
+      s,
+      g,
+      C,
+      capacity: 0,
+      X: X === Infinity ? Infinity : round(X, 3),
+      d1: round(uniformDelay(C, g, X), 2),
+      d2: Infinity,
+      delay: Infinity,
+      los: "F",
+      queue95: Infinity,
+      spillbackM: Infinity,
+      oversaturated: true,
+    };
+  }
+
   const d1 = uniformDelay(C, g, X);
   const d2 = overflowDelay(X, capacity, T);
   const delay = d1 + d2;
@@ -174,13 +221,14 @@ export function analyzeApproach({ q, s, g, C, T = 0.25 }) {
     g,
     C,
     capacity: round(capacity, 1),
-    X: round(X, 3),
+    X: X === Infinity ? Infinity : round(X, 3),
     d1: round(d1, 2),
-    d2: round(d2, 2),
-    delay: round(delay, 2),
+    d2: d2 === Infinity ? Infinity : round(d2, 2),
+    delay: delay === Infinity ? Infinity : round(delay, 2),
     los,
-    queue95: round(q95, 1),
-    spillbackM: round(spillback, 1),
+    queue95: q95 === Infinity ? Infinity : round(q95, 1),
+    spillbackM: spillback === Infinity ? Infinity : round(spillback, 1),
+    oversaturated: X >= 1.0,
   };
 }
 
@@ -207,23 +255,33 @@ export function intersectionTimingPlan({ lostTimePerPhase = 4, phases, fixedCycl
     return { name: p.name, ...analysis };
   });
 
-  // Intersection-level delay: volume-weighted average
+  // Intersection-level delay: volume-weighted average.
+  // If any phase with positive flow has infinite delay, the intersection
+  // delay is also infinite.
   const totalQ = phases.reduce((a, p) => a + p.q, 0);
-  const weightedDelay =
-    totalQ > 0
-      ? phaseResults.reduce((a, r) => a + r.delay * (r.q / totalQ), 0)
-      : 0;
+  let weightedDelay = 0;
+  if (totalQ > 0) {
+    let hasInfinite = false;
+    for (const r of phaseResults) {
+      if (r.delay === Infinity && r.q > 0) {
+        hasInfinite = true;
+        break;
+      }
+      weightedDelay += r.delay * (r.q / totalQ);
+    }
+    if (hasInfinite) weightedDelay = Infinity;
+  }
   const intersectionLos = levelOfService(weightedDelay);
 
   return {
-    cycleLength: C,
+    cycleLength: round(C, 1),
     cycleOptRaw: cycle.cycleOpt === Infinity ? null : round(cycle.cycleOpt, 1),
     Y: round(Y, 4),
     totalLostTime: totalLost,
     effectiveGreen: round(effectiveGreen, 1),
     oversaturated: cycle.oversaturated,
     phases: phaseResults,
-    intersectionDelay: round(weightedDelay, 2),
+    intersectionDelay: weightedDelay === Infinity ? Infinity : round(weightedDelay, 2),
     intersectionLos,
   };
 }

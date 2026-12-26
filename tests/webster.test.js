@@ -219,8 +219,12 @@ test("overflowDelay: X > 1 gives large delay", () => {
   assert.ok(d2 > 50);
 });
 
-test("overflowDelay: zero capacity gives zero", () => {
-  assert.equal(overflowDelay(1.0, 0), 0);
+test("overflowDelay: zero capacity with positive demand gives Infinity", () => {
+  assert.equal(overflowDelay(1.0, 0), Infinity);
+});
+
+test("overflowDelay: zero capacity with zero demand gives zero", () => {
+  assert.equal(overflowDelay(0, 0), 0);
 });
 
 test("overflowDelay: increases with X", () => {
@@ -347,8 +351,16 @@ test("queue95: increases with red ratio", () => {
   assert.ok(q2 > q1);
 });
 
-test("queue95: oversaturated returns positive", () => {
+test("queue95: oversaturated (X >= 1.0) returns Infinity", () => {
+  // q=2000, s=1800, g=40, C=80 -> X = 2000*80/(1800*40) = 2.22 > 1
   const q = queue95(2000, 1800, 40, 80);
+  assert.equal(q, Infinity);
+});
+
+test("queue95: X just below 1.0 returns finite value", () => {
+  // q=890, s=1800, g=40, C=80 -> X = 890*80/(1800*40) = 0.989 < 1
+  const q = queue95(890, 1800, 40, 80);
+  assert.ok(Number.isFinite(q));
   assert.ok(q > 0);
 });
 
@@ -408,6 +420,29 @@ test("analyzeApproach: deterministic (same input, same output)", () => {
   const r1 = analyzeApproach({ q: 900, s: 1800, g: 40, C: 80 });
   const r2 = analyzeApproach({ q: 900, s: 1800, g: 40, C: 80 });
   assert.deepEqual(r1, r2);
+});
+
+test("analyzeApproach: zero capacity (g=0) with q>0 gives Infinity delay and LOS F", () => {
+  const r = analyzeApproach({ q: 900, s: 1800, g: 0, C: 80 });
+  assert.equal(r.delay, Infinity);
+  assert.equal(r.d2, Infinity);
+  assert.equal(r.los, "F");
+  assert.equal(r.queue95, Infinity);
+  assert.equal(r.spillbackM, Infinity);
+  assert.equal(r.oversaturated, true);
+  assert.equal(r.capacity, 0);
+});
+
+test("analyzeApproach: zero capacity with q=0 gives finite delay", () => {
+  const r = analyzeApproach({ q: 0, s: 1800, g: 0, C: 80 });
+  assert.notEqual(r.delay, Infinity);
+  assert.equal(r.los, "A");
+});
+
+test("analyzeApproach: oversaturated (X >= 1.0) has oversaturated flag", () => {
+  const r = analyzeApproach({ q: 2000, s: 1800, g: 40, C: 80 });
+  assert.equal(r.oversaturated, true);
+  assert.equal(r.queue95, Infinity);
 });
 
 // ---------------------------------------------------------------------------

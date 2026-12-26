@@ -31,10 +31,10 @@
   --surface-2: #334155;
   --border: #475569;
   --text: #e2e8f0;
-  --text-secondary: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-contrast: #ffffff;
+  --text-secondary: #cbd5e1;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-contrast: #0f172a;
   --green: #4ade80;
   --yellow: #fbbf24;
   --red: #f87171;
@@ -44,7 +44,7 @@
   --los-d: #431407;
   --los-e: #450a0a;
   --los-f: #4c0519;
-  --chart-bar-1: #3b82f6;
+  --chart-bar-1: #60a5fa;
   --chart-bar-2: #64748b;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
@@ -75,7 +75,6 @@ body {
 .logo { color: var(--accent); flex-shrink: 0; }
 
 h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-.tagline { margin: 0; font-size: 12px; color: var(--text-secondary); }
 
 .header-right { display: flex; align-items: center; gap: 8px; }
 
@@ -163,6 +162,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
+.panel-grid > * { min-width: 0; }
 .panel-grid .card-wide { grid-column: 1 / -1; }
 
 @media (max-width: 900px) {
@@ -176,6 +176,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
   border-radius: 10px;
   padding: 20px;
   box-shadow: var(--shadow);
+  min-width: 0;
 }
 .card h2 {
   margin: 0 0 16px;

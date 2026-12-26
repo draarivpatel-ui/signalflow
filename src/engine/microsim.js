@@ -1,7 +1,7 @@
 import { mulberry32, clamp, round } from "./rng.js";
 
 /**
- * Seeded Nagel-Schreckenberg Cellular-Automaton Microsimulator.
+ * Seeded continuous-position Nagel-Schreckenberg-inspired mesoscopic microsimulator.
  *
  * Deterministic multi-intersection road corridor simulator with:
  *  - acceleration
@@ -11,10 +11,12 @@ import { mulberry32, clamp, round } from "./rng.js";
  *  - live metrics: avg speed, throughput (veh/hr), total stops,
  *    idle CO2 emissions (g/km + idle g/s), pedestrian crossing wait time
  *
- * Two independent seeded RNG streams (arrivals vs dawdling) ensure that
- * before/after timing-plan comparisons simulate the EXACT same vehicles
- * arriving at the EXACT same times. Same seed -> byte-identical telemetry.
- * Zero unseeded randomness.
+ * The car-following model uses continuous (fractional) positions and
+ * velocities inspired by the Nagel-Schreckenberg cellular automaton, rather
+ * than strict integer-cell NaSch. Two independent seeded RNG streams
+ * (arrivals vs dawdling) ensure that before/after timing-plan comparisons
+ * simulate the EXACT same vehicles arriving at the EXACT same times.
+ * Same seed -> byte-identical telemetry. Zero unseeded randomness.
  */
 
 export const CELL_LENGTH_M = 7.5; // meters per cell (standard NaSch)
@@ -126,7 +128,7 @@ export function nextSignalAhead(corridor, cell) {
 }
 
 /**
- * Single NaSch simulation step for all vehicles.
+ * Single continuous-position NaSch-inspired simulation step for all vehicles.
  * Returns updated vehicle array and step metrics.
  *
  * Vehicle: { pos, vel, id, stopped, waitTime }
@@ -279,10 +281,11 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
 
   const idCounter = { value: 1 };
   let vehicles = [];
-  let pendingSpawn = false;
+  let pendingArrivals = 0;
 
   const telemetry = [];
   let totalExited = 0;
+  let activeExited = 0;
   let totalStops = 0;
   let totalVehicleSteps = 0;
   let totalStoppedSteps = 0;
@@ -291,10 +294,12 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
   let pedWaitCount = 0;
 
   for (let t = 0; t < steps; t++) {
-    // Spawn: if schedule says arrive and cell 0 is free, spawn now.
-    // If cell 0 is occupied, hold a pending spawn until it frees.
-    if (arrivalSchedule[t]) pendingSpawn = true;
-    if (pendingSpawn && !vehicles.some((v) => v.pos === 0)) {
+    // Spawn: if schedule says arrive, increment the pending arrivals counter.
+    // Each step, if cell 0 is free and there are pending arrivals, spawn one
+    // and decrement the counter. This ensures no scheduled arrival is silently
+    // dropped when cell 0 is occupied during a burst.
+    if (arrivalSchedule[t]) pendingArrivals++;
+    if (pendingArrivals > 0 && !vehicles.some((v) => v.pos === 0)) {
       vehicles.push({
         id: idCounter.value++,
         pos: 0,
@@ -303,13 +308,16 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
         waitTime: 0,
         totalWait: 0,
       });
-      pendingSpawn = false;
+      pendingArrivals--;
     }
 
     // Step simulation (dawdle stream only)
     const { vehicles: newVehicles, metrics } = stepNaSch(corridor, vehicles, t, dawdleRand);
     vehicles = newVehicles;
     totalExited += metrics.exited;
+    if (t >= warmupSteps) {
+      activeExited += metrics.exited;
+    }
 
     if (t >= warmupSteps) {
       totalStops += metrics.newStops;
@@ -347,7 +355,8 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
   // Convert cells/tick to km/h: cell = 7.5m, tick = 1s
   // v (cells/tick) * 7.5 m/cell / 1 s = m/s; * 3.6 = km/h
   const avgSpeedKmh = avgSpeedCellsPerTick * CELL_LENGTH_M * 3.6;
-  const throughputVehHr = activeSteps > 0 ? (totalExited / activeSteps) * 3600 : 0;
+  // Throughput counts ONLY post-warmup exits over post-warmup steps.
+  const throughputVehHr = activeSteps > 0 ? (activeExited / activeSteps) * 3600 : 0;
   const stopRate = totalVehicleSteps > 0 ? totalStops / totalVehicleSteps : 0;
   const avgPedWait = pedWaitCount > 0 ? pedWaitSum / pedWaitCount : 0;
 
@@ -370,6 +379,8 @@ export function runMicrosim(corridor, { steps, inflowProb, warmupSteps = 0 }) {
     totalScheduledArrivals: totalScheduled,
     totalVehiclesSpawned: idCounter.value - 1,
     totalExited,
+    activeExited,
+    pendingArrivalsRemaining: pendingArrivals,
     avgSpeedKmh: round(avgSpeedKmh, 2),
     throughputVehHr: round(throughputVehHr, 1),
     totalStops,

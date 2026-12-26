@@ -106,12 +106,12 @@ export function timingPlanToHTML(timingPlan, title = "Traffic Signal Timing Plan
         <td>${escapeHtml(p.name)}</td>
         <td>${p.q}</td>
         <td>${p.s}</td>
-        <td>${p.g.toFixed(1)}</td>
-        <td>${p.capacity.toFixed(0)}</td>
-        <td>${p.X.toFixed(3)}</td>
-        <td>${p.delay.toFixed(1)}</td>
+        <td>${Number(p.g).toFixed(1)}</td>
+        <td>${Number(p.capacity).toFixed(0)}</td>
+        <td>${p.X === Infinity ? "∞" : Number(p.X).toFixed(3)}</td>
+        <td>${p.delay === Infinity ? "∞" : Number(p.delay).toFixed(1)}</td>
         <td class="los-${p.los.toLowerCase()}">${p.los}</td>
-        <td>${p.queue95.toFixed(1)}</td>
+        <td>${p.queue95 === Infinity ? "∞" : Number(p.queue95).toFixed(1)}</td>
       </tr>`
     )
     .join("\n");
@@ -139,11 +139,11 @@ export function timingPlanToHTML(timingPlan, title = "Traffic Signal Timing Plan
 <body>
   <h1>${escapeHtml(title)}</h1>
   <div class="meta">
-    Cycle Length: ${timingPlan.cycleLength}s &nbsp;|&nbsp;
-    Effective Green: ${timingPlan.effectiveGreen}s &nbsp;|&nbsp;
+    Cycle Length: ${Number(timingPlan.cycleLength).toFixed(1)}s &nbsp;|&nbsp;
+    Effective Green: ${Number(timingPlan.effectiveGreen).toFixed(1)}s &nbsp;|&nbsp;
     Lost Time: ${timingPlan.totalLostTime}s &nbsp;|&nbsp;
     Intersection LOS: <strong>${timingPlan.intersectionLos}</strong>
-    (${timingPlan.intersectionDelay}s avg delay)
+    (${timingPlan.intersectionDelay === Infinity ? "∞" : Number(timingPlan.intersectionDelay).toFixed(1)}s avg delay)
   </div>
   <table>
     <thead>
@@ -181,10 +181,10 @@ export function corridorReportToHTML(analysis) {
         <td>${escapeHtml(p.name)}</td>
         <td>${p.q}</td>
         <td>${p.s}</td>
-        <td>${p.g.toFixed(1)}</td>
-        <td>${p.capacity.toFixed(0)}</td>
-        <td>${p.X.toFixed(3)}</td>
-        <td>${p.delay.toFixed(1)}</td>
+        <td>${Number(p.g).toFixed(1)}</td>
+        <td>${Number(p.capacity).toFixed(0)}</td>
+        <td>${p.X === Infinity ? "∞" : Number(p.X).toFixed(3)}</td>
+        <td>${p.delay === Infinity ? "∞" : Number(p.delay).toFixed(1)}</td>
         <td class="los-${p.los.toLowerCase()}">${p.los}</td>
       </tr>`
     )
@@ -231,17 +231,15 @@ export function corridorReportToHTML(analysis) {
 </head>
 <body>
 <h1>SignalFlow Corridor Report</h1>
-<p><strong>${escapeHtml(preset.name)}</strong></p>
-<p>${escapeHtml(preset.description)}</p>
 
 <h2>1. Signal Timing (Webster Method)</h2>
 <div class="summary-banner">
-  Cycle Length: <strong>${timingPlan.cycleLength}s</strong> &nbsp;|&nbsp;
-  Effective Green: <strong>${timingPlan.effectiveGreen}s</strong> &nbsp;|&nbsp;
+  Cycle Length: <strong>${Number(timingPlan.cycleLength).toFixed(1)}s</strong> &nbsp;|&nbsp;
+  Effective Green: <strong>${Number(timingPlan.effectiveGreen).toFixed(1)}s</strong> &nbsp;|&nbsp;
   Lost Time: <strong>${timingPlan.totalLostTime}s</strong> &nbsp;|&nbsp;
   Sum of Flow Ratios (Y): <strong>${timingPlan.Y}</strong> &nbsp;|&nbsp;
   Intersection LOS: <strong>${timingPlan.intersectionLos}</strong>
-  (${timingPlan.intersectionDelay}s avg delay)
+  (${timingPlan.intersectionDelay === Infinity ? "∞" : Number(timingPlan.intersectionDelay).toFixed(1)}s avg delay)
   ${timingPlan.oversaturated ? ' &nbsp;<span class="bad"><strong>WARNING: Oversaturated (Y &gt;= 1)</strong></span>' : ""}
 </div>
 <table>
@@ -283,7 +281,7 @@ ${offsetRows}
   </tbody>
 </table>
 
-<h2>3. Corridor Microsimulation (Seeded NaSch)</h2>
+<h2>3. Corridor Microsimulation (Continuous-Position NaSch-Inspired)</h2>
 <div class="grid">
   <div class="card">
     <h3>Before (Uncoordinated)</h3>

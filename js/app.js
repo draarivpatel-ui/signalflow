@@ -80,6 +80,7 @@ import {
   escapeHtml,
   downloadFile,
 } from "../src/engine/export.js";
+import { computeVerdict } from "../src/engine/verdict.js";
 
 // ---------------------------------------------------------------------------
 // Application state
@@ -146,6 +147,7 @@ function initTabs() {
   const tabs = document.querySelectorAll(".tab");
   tabs.forEach((tab) => {
     tab.addEventListener("click", () => {
+      cancelDemo();
       const target = tab.getAttribute("data-tab");
       switchTab(target);
     });
@@ -182,7 +184,10 @@ function initPresets() {
     btn.title = p.description;
     btn.setAttribute("data-preset", p.id);
     if (p.id === state.activePreset) btn.classList.add("active");
-    btn.addEventListener("click", () => loadPreset(p.id));
+    btn.addEventListener("click", () => {
+      cancelDemo();
+      loadPreset(p.id);
+    });
     container.appendChild(btn);
   });
 }
@@ -395,10 +400,26 @@ function renderAll() {
   // a blank panel. Each render function targets its own DOM subtree, so
   // rendering hidden tabs is safe and cheap.
   if (!state.analysis) return;
+  renderVerdictStrip();
   renderWebster();
   renderGreenwave();
   renderMicrosim();
   renderSafety();
+}
+
+function renderVerdictStrip() {
+  const container = document.getElementById("verdict-strip");
+  if (!container || !state.analysis) return;
+  const { items } = computeVerdict(state.analysis);
+  container.innerHTML = items
+    .map(
+      (item) => `
+      <div class="verdict-item verdict-tone-${item.tone}">
+        <span class="verdict-label">${escapeHtml(item.label)}</span>
+        <span class="verdict-value">${escapeHtml(item.value)}</span>
+      </div>`
+    )
+    .join("");
 }
 
 function renderActiveTab() {
@@ -975,8 +996,20 @@ function handleExport(kind) {
 }
 
 // ---------------------------------------------------------------------------
-// Guided Demo
+// Product walkthrough
 // ---------------------------------------------------------------------------
+
+/**
+ * Cancel any active walkthrough: remove the overlay and clear state.
+ * Called when the user clicks a tab or preset during the walkthrough.
+ */
+function cancelDemo() {
+  if (!state.demo.active) return;
+  state.demo.active = false;
+  state.demo.step = 0;
+  const overlay = document.querySelector(".demo-overlay");
+  if (overlay) overlay.remove();
+}
 
 const DEMO_STEPS = [
   {
@@ -1001,7 +1034,7 @@ const DEMO_STEPS = [
   },
   {
     tab: "webster",
-    title: "Demo Complete",
+    title: "Walkthrough Complete",
     text: "That is the full SignalFlow workflow: Webster timing, green-wave optimization, deterministic microsimulation, and safety audit. Try different presets using the buttons at the top, toggle the theme, and export results as CSV, JSON, or printable reports. Everything runs offline with zero external dependencies.",
   },
 ];
@@ -1042,8 +1075,7 @@ function showDemoStep() {
   document.body.appendChild(overlay);
 
   document.getElementById("demo-close").addEventListener("click", () => {
-    overlay.remove();
-    state.demo.active = false;
+    cancelDemo();
   });
   const nextBtn = document.getElementById("demo-next");
   if (nextBtn) {

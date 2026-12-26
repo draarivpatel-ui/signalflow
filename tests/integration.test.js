@@ -148,6 +148,19 @@ test("app.js: all named imports from export.js resolve to real exports", () => {
   }
 });
 
+test("app.js: all named imports from verdict.js resolve to real exports", () => {
+  const appSource = readFileSync(join(rootDir, "js", "app.js"), "utf-8");
+  const modSource = readFileSync(join(rootDir, "src", "engine", "verdict.js"), "utf-8");
+  const exports = extractExports(modSource);
+  const imports = extractNamedImports(appSource, "verdict.js");
+  assert.ok(imports.length > 0, "no imports from verdict.js found in app.js");
+  for (const imp of imports) {
+    for (const name of imp.names) {
+      assert.ok(exports.has(name), `app.js imports '${name}' from verdict.js but it is not exported`);
+    }
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Cross-module import resolution (engine internal imports)
 // ---------------------------------------------------------------------------
@@ -205,7 +218,7 @@ test("engine: safety.js imports from rng.js resolve", () => {
 // ---------------------------------------------------------------------------
 
 test("no Math.random() in any engine module", () => {
-  const files = ["rng.js", "webster.js", "greenwave.js", "microsim.js", "safety.js", "presets.js", "export.js"];
+  const files = ["rng.js", "webster.js", "greenwave.js", "microsim.js", "safety.js", "presets.js", "export.js", "verdict.js"];
   for (const f of files) {
     const src = readFileSync(join(rootDir, "src", "engine", f), "utf-8");
     assert.ok(!src.includes("Math.random"), `${f} contains Math.random()`);
@@ -252,7 +265,7 @@ test("no external URLs in js/app.js", () => {
 });
 
 test("no external URLs in engine modules", () => {
-  const files = ["rng.js", "webster.js", "greenwave.js", "microsim.js", "safety.js", "presets.js", "export.js"];
+  const files = ["rng.js", "webster.js", "greenwave.js", "microsim.js", "safety.js", "presets.js", "export.js", "verdict.js"];
   for (const f of files) {
     const src = readFileSync(join(rootDir, "src", "engine", f), "utf-8");
     // Allow xmlns in SVG strings (not a fetched resource)
@@ -433,6 +446,7 @@ test("all required files exist", () => {
     "src/engine/safety.js",
     "src/engine/presets.js",
     "src/engine/export.js",
+    "src/engine/verdict.js",
     "scripts/check.js",
   ];
   for (const f of required) {

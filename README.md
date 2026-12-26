@@ -6,6 +6,7 @@ Built for the UrbanForge Hackathon (https://urbanforge.devpost.com/).
 
 Live app: https://aariv.xyz/signalflow/
 Repository: https://github.com/draarivpatel-ui/signalflow
+Demo video: https://youtu.be/Us6fiChkYXk
 
 ## What It Does
 

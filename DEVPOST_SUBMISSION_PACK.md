@@ -5,6 +5,7 @@
 **Tagline**: Offline-first traffic engineering workbench: Webster timing, green-wave optimization, deterministic microsimulation, and school-zone safety audit. Zero dependencies, zero network, fully deterministic.
 **Live app**: https://aariv.xyz/signalflow/
 **Repository**: https://github.com/draarivpatel-ui/signalflow
+**Demo Video**: https://youtu.be/Us6fiChkYXk
 
 ## The Problem
 

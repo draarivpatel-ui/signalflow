@@ -22,7 +22,7 @@ SignalFlow is a zero-dependency, offline-first web application that combines fou
 - Degree of saturation: `X = q / (s * g/C)`
 - Webster uniform delay (d1) + overflow delay (d2)
 - HCM Level of Service (A through F) with standard delay thresholds
-- 95th-percentile queue length and spillback distance in meters
+- 95th-percentile back-of-queue length using the HCM discharge factor `1/(1 - q/s)` with an overflow queue term at `X >= 0.85`, plus spillback distance in meters
 
 ### 2. Corridor Green-Wave Progression (`src/engine/greenwave.js`)
 
@@ -31,7 +31,7 @@ SignalFlow is a zero-dependency, offline-first web application that combines fou
 - Optimal offset solver: `phi_k = (d_k / v) mod C`
 - Brute-force grid search (3-4 intersections) and coordinate descent (5-6 intersections)
 - Time-space diagram trajectory generator with stop and delay tracking; vehicles never depart the first signal on red
-- Before/after comparison: simultaneous vs optimized offsets
+- Before/after comparison: uncoordinated zero-offset baseline vs optimized offsets. The zero-offset baseline represents simultaneous signals (the simplest deterministic uncoordinated case); real uncoordinated corridors would have arbitrary non-zero offsets.
 
 ### 3. Continuous-Position NaSch-Inspired Microsimulation (`src/engine/microsim.js`)
 
@@ -45,7 +45,7 @@ SignalFlow is a zero-dependency, offline-first web application that combines fou
 
 ### 4. School-Zone Pedestrian Safety (`src/engine/safety.js`)
 
-- MUTCD minimum pedestrian clearance: `FDW = W / v_ped` where `v_ped = 1.07 m/s` (3.5 ft/s)
+- MUTCD minimum pedestrian clearance: `FDW = W / v_ped` where `v_ped = 1.0668 m/s` (exact 3.5 ft/s per MUTCD)
 - Leading Pedestrian Interval (LPI 3-7 s) conflict reduction score (0-100), monotonically decreasing in turning volume
 - Turning-vehicle conflict exposure index with LPI mitigation; safety score uses residual (post-LPI) exposure
 - School drop-off/pickup peak queue containment analysis
@@ -61,8 +61,37 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 - **Deterministic simulation**: Seeded PRNG with separate arrival/dawdling streams ensures reproducible results and fair before/after comparison. Same inputs always produce same outputs, critical for engineering analysis.
 - **Offline-first**: Works without network connectivity. Ideal for field work and areas with poor connectivity.
 - **Import verification**: Automated check ensures every named ES module import resolves to a real export, preventing runtime errors.
-- **433 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, and regression tests proving optimized timing always beats baseline across all 4 presets.
+- **440 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, saturation-flow dependence of the queue model, and regression tests proving optimized timing improves speed and reduces stops across all 4 presets.
 - **Unified cycle length**: One shared cycle per preset across Webster, green-wave, and microsim modules, eliminating contradictory timing assumptions.
+
+## Measured Results (v5, exact deterministic outputs)
+
+All comparisons use an **uncoordinated zero-offset baseline** (all signals simultaneous). This is the simplest deterministic uncoordinated case; real uncoordinated corridors would have arbitrary non-zero offsets. The baseline yields zero progression bandwidth for all multi-intersection presets.
+
+### Microsimulation: Before vs After (identical arrival schedules)
+
+| Preset | Speed (km/h) | Stops | Total CO2 (g) | CO2/km (g/km) | Ped Wait (s) | Throughput (veh/hr) |
+|--------|-------------|-------|---------------|----------------|--------------|---------------------|
+| High School | 15.51 -> 19.75 (+4.24) | 324 -> 226 (-98) | 12099.1 -> 10595.9 (-1503.2) | 235.8 -> 199.5 (-36.3) | 19.00 -> 19.01 (+0.01) | 226.7 -> 260.0 (+33.3) |
+| Downtown | 21.87 -> 31.68 (+9.81) | 556 -> 220 (-336) | 24193.4 -> 21149.5 (-3043.9) | 204.3 -> 168.6 (-35.7) | 16.19 -> 16.22 (+0.03) | 320.0 -> 395.0 (+75.0) |
+| Rush Hour | 3.36 -> 3.60 (+0.24) | 1205 -> 1090 (-115) | 43872.6 -> 45075.6 (+1203.0) | 833.3 -> 777.4 (-55.9) | 51.33 -> 51.06 (-0.27) | 148.0 -> 160.0 (+12.0) |
+| Vision Zero | 13.11 -> 14.60 (+1.49) | 244 -> 184 (-60) | 3561.5 -> 3304.2 (-257.3) | 220.7 -> 200.9 (-19.8) | 14.23 -> 14.07 (-0.16) | 200.0 -> 224.0 (+24.0) |
+
+### Honest Trade-Offs
+
+Optimization improves speed, stops, throughput, and CO2/km across all 4 presets. Three metrics worsen, shown transparently in the UI:
+
+1. **Rush-hour total CO2 rises +1203.0 g (+2.7%)**: optimized timing serves more vehicles (throughput 148 to 160 veh/hr). Higher throughput means more total emissions despite better per-km efficiency. This is the induced-demand effect.
+2. **High-school pedWait +0.01 s** and **Downtown pedWait +0.03 s**: optimized offsets shift red-time distribution relative to pedestrian arrivals, causing negligible sub-0.05 s increases. Vision Zero and Rush Hour both improve.
+
+### Green-Wave Bandwidth (zero-offset baseline = 0 s)
+
+| Preset | Before BW | After BW | Before Stops/veh | After Stops/veh | Before Delay | After Delay |
+|--------|-----------|----------|------------------|-----------------|--------------|-------------|
+| High School | 0 s | 20.54 s | 1.9 | 1.1 | 47.45 s | 11.57 s |
+| Downtown | 0 s | 21.77 s | 1.9 | 1.1 | 29.45 s | 10.59 s |
+| Rush Hour | 0 s | 45.00 s | 1.3 | 0.3 | 119.93 s | 10.50 s |
+| Vision Zero | 0 s | 12.65 s | 2.5 | 1.2 | 45.26 s | 7.58 s |
 
 ## Technical Specifications
 
@@ -70,11 +99,11 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 |--------|-------|
 | Runtime dependencies | 0 |
 | External URLs | 0 |
-| Test count | 433 (all passing) |
+| Test count | 440 (all passing) |
 | Verification checks | 115 (all passing) |
 | Engine modules | 8 files, ~2,285 lines |
 | Application code | ~1,135 lines |
-| Test code | ~4,134 lines |
+| Test code | ~4,200 lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
 | Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker |
@@ -96,13 +125,13 @@ The live version is at https://aariv.xyz/signalflow/.
 ## Verification Commands
 
 ```
-npm test        # Run 433 deterministic unit tests
+npm test        # Run 440 deterministic unit tests
 npm run check   # Run 115 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (433 tests) and verification script (115 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (440 tests) and verification script (115 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

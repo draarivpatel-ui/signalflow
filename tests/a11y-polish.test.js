@@ -172,10 +172,10 @@ test("favicon: index.html contains no http:// or https:// anywhere", () => {
 // Fix 4: Service worker cache bumped to signalflow-v5
 // ---------------------------------------------------------------------------
 
-test("sw.js: cache name is signalflow-v5", () => {
+test("sw.js: cache name is signalflow-v6", () => {
   const match = sw.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
   assert.ok(match, "CACHE_NAME not found in sw.js");
-  assert.equal(match[1], "signalflow-v5", `cache name is ${match[1]}, expected signalflow-v5`);
+  assert.equal(match[1], "signalflow-v6", `cache name is ${match[1]}, expected signalflow-v6`);
 });
 
 test("sw.js: navigation requests get offline fallback to index.html", () => {
@@ -184,8 +184,33 @@ test("sw.js: navigation requests get offline fallback to index.html", () => {
     "sw.js missing navigation mode check"
   );
   assert.ok(
-    sw.includes('caches.match("./index.html")'),
+    sw.includes('caches.match("./index.html"'),
     "sw.js missing offline fallback to ./index.html"
+  );
+});
+
+test("sw.js: cache.match uses ignoreSearch for query-string tolerance", () => {
+  assert.ok(
+    sw.includes("ignoreSearch: true"),
+    "sw.js caches.match missing { ignoreSearch: true }"
+  );
+});
+
+test("sw.js: cache.put is chained inside respondWith (not fire-and-forget)", () => {
+  // The v5 bug: caches.open(CACHE_NAME).then((cache) => cache.put(...))
+  // was fire-and-forget inside a .then(), not awaited by respondWith.
+  // Fix: cache.put must be returned (chained) inside the respondWith promise.
+  const fetchBlock = sw.slice(sw.indexOf('self.addEventListener("fetch"'));
+  // Must NOT have a bare unawaited caches.open().then(cache => cache.put)
+  const fireAndForget = /caches\.open\(CACHE_NAME\)\.then\(\(cache\)\s*=>\s*cache\.put\([^)]+\)\);?\s*\n\s*\}/.test(fetchBlock);
+  assert.ok(
+    !fireAndForget,
+    "sw.js still has fire-and-forget cache.put pattern"
+  );
+  // Must chain: return caches.open(...).then(cache => cache.put(...)).then(() => response)
+  assert.ok(
+    fetchBlock.includes(".then(() => response)"),
+    "sw.js cache.put not chained back to response inside respondWith"
   );
 });
 

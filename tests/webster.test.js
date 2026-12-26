@@ -369,6 +369,67 @@ test("queue95: zero flow gives zero queue", () => {
   assert.equal(q, 0);
 });
 
+test("queue95: lower saturation flow s gives longer queue (q,g,C fixed)", () => {
+  // Hold q=450, g=30, C=60 fixed. Vary s.
+  // Lower s means slower discharge during green, so queue must be longer.
+  const qLow = queue95(450, 1200, 30, 60);   // s=1200, X=0.750
+  const qMid = queue95(450, 1800, 30, 60);   // s=1800, X=0.500
+  const qHigh = queue95(450, 3600, 30, 60);  // s=3600, X=0.250
+  assert.ok(qLow > qMid, `s=1200 Q95=${qLow} should be > s=1800 Q95=${qMid}`);
+  assert.ok(qMid > qHigh, `s=1800 Q95=${qMid} should be > s=3600 Q95=${qHigh}`);
+});
+
+test("queue95: higher saturation flow s gives shorter queue (q,g,C fixed)", () => {
+  // Monotonicity: strictly decreasing in s across a wide range.
+  const q900 = queue95(450, 900, 30, 60);
+  const q1800 = queue95(450, 1800, 30, 60);
+  const q3600 = queue95(450, 3600, 30, 60);
+  const q7200 = queue95(450, 7200, 30, 60);
+  assert.ok(q900 > q1800);
+  assert.ok(q1800 > q3600);
+  assert.ok(q3600 > q7200);
+});
+
+test("queue95: identical q,g,C with different s gives different results (regression)", () => {
+  // The v4 bug: q=450, s=1800 and s=3600 both gave 6.94 (identical).
+  // After the fix, they must differ.
+  const a = queue95(450, 1800, 30, 60);
+  const b = queue95(450, 3600, 30, 60);
+  assert.notEqual(a, b, "different s must produce different queue95");
+  assert.ok(a > b, "lower s must produce longer queue");
+});
+
+test("queue95: overflow term activates at X >= 0.85", () => {
+  // q=800, s=1800, C=80. Vary g to cross X=0.85 threshold.
+  // g=42 -> X=0.847 (below threshold, no overflow)
+  // g=40 -> X=0.889 (above threshold, overflow active)
+  const belowThreshold = queue95(800, 1800, 42, 80);  // X=0.847
+  const aboveThreshold = queue95(800, 1800, 40, 80);  // X=0.889
+  // Above threshold should be significantly larger due to overflow term
+  assert.ok(
+    aboveThreshold > belowThreshold * 1.2,
+    `X=0.889 Q95=${aboveThreshold} should be >20% larger than X=0.847 Q95=${belowThreshold}`
+  );
+});
+
+test("queue95: discharge factor 1/(1-q/s) matches docstring formula", () => {
+  // Verify exact formula: uniformQueue = arrivalsPerCycle * redRatio / (1 - q/s)
+  // q=900, s=3600, g=30, C=60
+  // arrivalsPerCycle = 900*60/3600 = 15
+  // redRatio = 1 - 30/60 = 0.5
+  // flowRatio = 900/3600 = 0.25
+  // dischargeFactor = 1/(1-0.25) = 1.3333
+  // uniformQueue = 15 * 0.5 * 1.3333 = 10.0
+  // X = 900*60/(3600*30) = 0.5 < 0.85, no overflow
+  // Q95 = 10.0 + 1.645*sqrt(10.0) = 10.0 + 5.202 = 15.202
+  const result = queue95(900, 3600, 30, 60);
+  const expected = 10.0 + 1.645 * Math.sqrt(10.0);
+  assert.ok(
+    Math.abs(result - expected) < 0.01,
+    `Q95=${result} should equal ${expected}`
+  );
+});
+
 // ---------------------------------------------------------------------------
 // queueSpillbackMeters tests
 // ---------------------------------------------------------------------------

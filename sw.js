@@ -4,7 +4,7 @@
  * Zero external URLs, zero network calls beyond same-origin static assets.
  */
 
-const CACHE_NAME = "signalflow-v5";
+const CACHE_NAME = "signalflow-v6";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -48,14 +48,19 @@ self.addEventListener("fetch", (event) => {
   // is not in cache.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match("./index.html"))
+      fetch(event.request).catch(() =>
+        caches.match("./index.html", { ignoreSearch: true })
+      )
     );
     return;
   }
 
   // Cache-first for all other requests: serve from cache, fall back to network.
+  // ignoreSearch: true ensures URLs with query strings still match cached entries.
+  // The cache.put is chained inside respondWith (not fire-and-forget) so the
+  // service worker stays alive until the put completes.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         // Only cache successful same-origin GET responses.
@@ -65,7 +70,12 @@ self.addEventListener("fetch", (event) => {
           new URL(event.request.url).origin === self.location.origin
         ) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          // Chain cache.put inside respondWith so it is awaited, never
+          // fire-and-forget. The SW stays alive until the put resolves.
+          return caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(event.request, clone))
+            .then(() => response);
         }
         return response;
       });

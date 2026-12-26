@@ -18,6 +18,7 @@
       </svg>
       <div>
         <h1>SignalFlow</h1>
+        <p class="tagline">Offline-first traffic signal timing, green-wave optimization, and safety analysis</p>
       </div>
     </div>
     <div class="header-right">
@@ -114,7 +115,7 @@
           <h2>Time-Space Diagram</h2>
           <div id="timespace-container" class="svg-container"></div>
           <div class="legend">
-            <span class="legend-item"><span class="legend-swatch swatch-before"></span>Before (simultaneous)</span>
+            <span class="legend-item"><span class="legend-swatch swatch-before"></span>Before (uncoordinated zero-offset)</span>
             <span class="legend-item"><span class="legend-swatch swatch-after"></span>After (optimized)</span>
             <span class="legend-item"><span class="legend-swatch swatch-green"></span>Green band</span>
           </div>
@@ -143,7 +144,7 @@
           </div>
         </div>
         <div class="card">
-          <h2>Before vs Optimized</h2>
+          <h2>Before (uncoordinated zero-offset) vs Optimized</h2>
           <div id="microsim-comparison"></div>
           <div id="microsim-chart" class="chart-container"></div>
           <div class="export-row">
@@ -174,7 +175,7 @@
   </main>
 
   <footer class="app-footer">
-    <p>SignalFlow v1.0 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
+    <p>SignalFlow v5 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
   </footer>
 
   <script type="module" src="js/app.js"></script>

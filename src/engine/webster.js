@@ -126,9 +126,25 @@ export function levelOfService(delaySec) {
 }
 
 /**
- * 95th-percentile queue length (vehicles).
- * avgQueue = (q * C / 3600) * (1 - g/C)  (average arrivals per cycle during red)
- * Q95 = avgQueue + 1.645 * sqrt(avgQueue)  (Poisson-ish: mean + 1.645 sigma)
+ * 95th-percentile back-of-queue length (vehicles), HCM-style.
+ *
+ * Formula:
+ *   arrivalsPerCycle = q * C / 3600                  (veh per cycle)
+ *   redRatio         = 1 - g/C                        (effective red share)
+ *   flowRatio        = q / s                          (y = demand / saturation flow)
+ *   dischargeFactor  = 1 / (1 - flowRatio)            (HCM back-of-queue discharge)
+ *   uniformQueue     = arrivalsPerCycle * redRatio * dischargeFactor
+ *   overflowQueue    = X >= 0.85 ? arrivalsPerCycle * (X - 0.85) / 0.15 : 0
+ *   avgQueue         = uniformQueue + overflowQueue
+ *   Q95              = avgQueue + 1.645 * sqrt(avgQueue)   (mean + 1.645 sigma)
+ *
+ * The discharge factor 1/(1 - q/s) accounts for the fact that the queue
+ * formed during red discharges during green at the net rate (s - q).
+ * A higher flow ratio q/s means slower net discharge and a longer queue.
+ * The overflow term activates at X >= 0.85 where random arrival fluctuations
+ * cause residual queue carryover between cycles, ramping linearly to one
+ * full cycle of arrivals as X approaches 1.0.
+ *
  * Returns Infinity when degree of saturation X >= 1.0 (oversaturated):
  * the queue grows without bound and no finite 95th percentile exists.
  */
@@ -138,12 +154,26 @@ export function queue95(q, s, g, C) {
     // Oversaturated: queue grows unbounded; no finite Q95 exists.
     return Infinity;
   }
-  // Average arrivals per cycle
+  if (q <= 0) return 0;
+
   const arrivalsPerCycle = (q * C) / 3600;
   const redRatio = 1 - g / C;
-  const denom = 1 - q / s;
-  if (denom <= 0) return Infinity;
-  const avgQueue = arrivalsPerCycle * redRatio;
+  // Clamp flow ratio below 1 to avoid division by zero. When X < 1 and
+  // g <= C, q/s < g/C <= 1 always holds, so this is purely defensive.
+  const flowRatio = Math.min(q / s, 0.9999);
+
+  // HCM back-of-queue discharge factor: queue discharges at net rate (s - q)
+  // during green, so the standing queue scales by 1/(1 - q/s).
+  const dischargeFactor = 1 / (1 - flowRatio);
+  const uniformQueue = arrivalsPerCycle * redRatio * dischargeFactor;
+
+  // Overflow queue: near saturation (X >= 0.85), random arrivals cause
+  // residual carryover. Ramps linearly from 0 at X=0.85 to one full cycle
+  // of arrivals at X=1.0.
+  const overflowQueue =
+    X >= 0.85 ? arrivalsPerCycle * ((X - 0.85) / 0.15) : 0;
+
+  const avgQueue = uniformQueue + overflowQueue;
   // 95th percentile approx: mean + 1.645 * std (Poisson-ish)
   const std = Math.sqrt(avgQueue);
   return Math.max(0, avgQueue + 1.645 * std);

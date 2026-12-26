@@ -5,14 +5,14 @@ import { clamp, round } from "./rng.js";
  *
  * Evaluates:
  *  - MUTCD minimum pedestrian clearance time: FDW = W / v_ped
- *    (v_ped = 3.5 ft/s = 1.07 m/s per MUTCD 2009 Section 4E.06)
+ *    (v_ped = 3.5 ft/s = 1.0668 m/s per MUTCD 2009 Section 4E.06)
  *  - Leading Pedestrian Interval (LPI 3-7 s) conflict reduction score
  *  - Turning-vehicle conflict exposure
  *  - School drop-off/pickup peak queue containment
  */
 
 export const PED_WALK_SPEED_FTS = 3.5; // ft/s per MUTCD
-export const PED_WALK_SPEED_MS = 1.07; // m/s (rounded from 3.5 ft/s = 1.0668 m/s)
+export const PED_WALK_SPEED_MS = 1.0668; // m/s (exact: 3.5 ft/s = 1.0668 m/s per MUTCD)
 export const LPI_MIN = 3;
 export const LPI_MAX = 7;
 export const LPI_DEFAULT = 4;
@@ -22,7 +22,7 @@ export const LPI_DEFAULT = 4;
  * FDW = W / v_ped  (flashing DON'T WALK time needed to cross)
  *
  * @param {number} crossingWidthM - curb-to-curb crossing distance (m)
- * @param {number} [pedSpeedMs] - pedestrian walking speed (m/s), default 1.07
+ * @param {number} [pedSpeedMs] - pedestrian walking speed (m/s), default 1.0668
  * @returns {{ fdwSec: number, walkIntervalSec: number, totalPedTimeSec: number }}
  */
 export function pedClearanceTime(crossingWidthM, pedSpeedMs = PED_WALK_SPEED_MS) {

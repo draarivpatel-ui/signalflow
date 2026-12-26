@@ -24,8 +24,8 @@ test("PED_WALK_SPEED_FTS is 3.5 (MUTCD)", () => {
   assert.equal(PED_WALK_SPEED_FTS, 3.5);
 });
 
-test("PED_WALK_SPEED_MS is 1.07 (MUTCD)", () => {
-  assert.equal(PED_WALK_SPEED_MS, 1.07);
+test("PED_WALK_SPEED_MS is 1.0668 (MUTCD exact: 3.5 ft/s)", () => {
+  assert.equal(PED_WALK_SPEED_MS, 1.0668);
 });
 
 test("LPI_MIN is 3", () => {
@@ -45,14 +45,14 @@ test("LPI_DEFAULT is within [LPI_MIN, LPI_MAX]", () => {
 // ---------------------------------------------------------------------------
 
 test("pedClearanceTime: basic calculation FDW = W / v", () => {
-  // W = 21.4 m, v = 1.07 m/s -> FDW = 20 s
+  // W = 21.4 m, v = 1.0668 m/s -> FDW = 20.06 s, rounds to 20.1
   const r = pedClearanceTime(21.4);
-  assert.ok(Math.abs(r.fdwSec - 20) < 0.1);
+  assert.ok(Math.abs(r.fdwSec - 21.4 / 1.0668) < 0.06);
 });
 
 test("pedClearanceTime: 10m crossing", () => {
   const r = pedClearanceTime(10);
-  assert.ok(Math.abs(r.fdwSec - 10 / 1.07) < 0.06); // rounded to 1 decimal
+  assert.ok(Math.abs(r.fdwSec - 10 / 1.0668) < 0.06); // rounded to 1 decimal
 });
 
 test("pedClearanceTime: includes 7s walk interval", () => {
@@ -115,14 +115,14 @@ test("pedClearanceTimeFt: matches metric equivalent", () => {
 // ---------------------------------------------------------------------------
 
 test("checkMutcdCompliance: compliant when times sufficient", () => {
-  // 15m crossing needs FDW = 14.02s; provide 20s FDW and 7s walk
+  // 15m crossing needs FDW = 14.06s; provide 20s FDW and 7s walk
   const r = checkMutcdCompliance(15, 7, 20);
   assert.equal(r.compliant, true);
   assert.equal(r.shortfallSec, 0);
 });
 
 test("checkMutcdCompliance: non-compliant when FDW too short", () => {
-  // 20m crossing needs FDW = 18.7s; provide only 10s
+  // 20m crossing needs FDW = 18.75s; provide only 10s
   const r = checkMutcdCompliance(20, 7, 10);
   assert.equal(r.compliant, false);
   assert.ok(r.shortfallSec > 0);
@@ -149,7 +149,7 @@ test("checkMutcdCompliance: reports required and provided values", () => {
 
 test("checkMutcdCompliance: shortfall accumulates walk + fdw deficits", () => {
   const r = checkMutcdCompliance(20, 5, 10);
-  // walk shortfall = 2, fdw shortfall = 18.69 - 10 = 8.69
+  // walk shortfall = 2, fdw shortfall = 18.75 - 10 = 8.75
   assert.ok(r.shortfallSec > 10);
 });
 

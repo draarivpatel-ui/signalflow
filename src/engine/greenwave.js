@@ -347,7 +347,11 @@ export function analyzeGreenWave(cfg, greens) {
   const idealBW = progressionBandwidth(cfg, ideal, greens);
   const optimized = optimizeOffsets(cfg, greens);
 
-  // Before/after comparison: before = all offsets zero (simultaneous)
+  // Before/after comparison: before = all offsets zero, representing an
+  // uncoordinated corridor where all signals happen to be simultaneous.
+  // Real uncoordinated signals would have arbitrary non-zero offsets;
+  // zero-offset is the simplest deterministic baseline and yields zero
+  // progression bandwidth for multi-intersection corridors.
   const beforeOffsets = new Array(cfg.numIntersections).fill(0);
   const beforeBW = progressionBandwidth(cfg, beforeOffsets, greens);
 

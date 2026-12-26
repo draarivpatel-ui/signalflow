@@ -665,12 +665,12 @@ function renderGreenwaveMetrics(gw) {
     ["Intersections", gw.corridor.numIntersections],
     ["Cruise speed", `${(gw.corridor.cruiseSpeed * 2.23694).toFixed(1)} mph`],
     ["Cycle length", `${Number(gw.corridor.cycleLength).toFixed(1)} s`],
-    ["--- Before (simultaneous) ---", ""],
+    ["--- Before (uncoordinated, zero-offset) ---", ""],
     ["Bandwidth", `${gw.before.bandwidth} s`],
     ["Efficiency", `${(gw.before.efficiency * 100).toFixed(1)}%`],
     ["Avg stops/veh", gw.before.avgStops],
     ["Avg delay/veh", `${gw.before.avgDelay} s`],
-    ["--- After (optimized) ---", ""],
+    ["--- After (optimized offsets) ---", ""],
     ["Bandwidth", `${gw.optimized.bandwidth} s`],
     ["Efficiency", `${(gw.optimized.efficiency * 100).toFixed(1)}%`],
     ["Avg stops/veh", gw.optimized.avgStops],
@@ -712,7 +712,7 @@ function renderMicrosimComparison(sim) {
     { name: "Ped Wait", unit: "s", before: sim.before.avgPedWaitSec, after: sim.after.avgPedWaitSec, delta: sim.delta.avgPedWaitSec, higherBetter: false },
   ];
 
-  container.innerHTML =
+  const gridHtml =
     '<div class="comparison-grid">' +
     metrics
       .map((m) => {
@@ -727,6 +727,26 @@ function renderMicrosimComparison(sim) {
       })
       .join("") +
     "</div>";
+
+  // Honest trade-off note: when any metric worsens after optimization,
+  // explain why rather than hiding it.
+  const worsened = metrics.filter((m) => {
+    const improved = m.higherBetter ? m.delta > 0 : m.delta < 0;
+    return m.delta !== 0 && !improved;
+  });
+  let noteHtml = "";
+  if (worsened.length > 0) {
+    const names = worsened.map((m) => m.name).join(", ");
+    noteHtml = `<p style="font-size:12px;color:var(--text-secondary);margin-top:10px;line-height:1.5">` +
+      `Trade-off: ${names} increase${worsened.length === 1 ? "s" : ""} after optimization. ` +
+      `Higher served throughput means more vehicles on the road, which can raise total CO2 ` +
+      `(induced-demand effect) even when per-km efficiency improves. ` +
+      `Pedestrian wait depends on red-time distribution across the cycle and may shift slightly. ` +
+      `Baseline is an uncoordinated zero-offset corridor.` +
+      `</p>`;
+  }
+
+  container.innerHTML = gridHtml + noteHtml;
 }
 
 function renderMicrosimChart(sim) {
@@ -1022,7 +1042,7 @@ const DEMO_STEPS = [
   {
     tab: "greenwave",
     title: "Step 2: Green-Wave Progression",
-    text: "Next, the corridor offset optimizer. The time-space diagram shows vehicle trajectories through the corridor. Gray lines are the 'before' case with simultaneous signals; blue lines are after optimization. The green bands show when each signal is green. Optimized offsets let platoons ride the green wave.",
+    text: "Next, the corridor offset optimizer. The time-space diagram shows vehicle trajectories through the corridor. Gray lines are the 'before' case: an uncoordinated corridor with zero-offset (simultaneous) signals. Blue lines are after optimization. The green bands show when each signal is green. Optimized offsets let platoons ride the green wave.",
   },
   {
     tab: "microsim",
@@ -1032,7 +1052,7 @@ const DEMO_STEPS = [
   {
     tab: "safety",
     title: "Step 4: School-Zone Safety",
-    text: "Finally, the school-zone safety audit. We check MUTCD pedestrian clearance requirements (FDW = W / 1.07 m/s), evaluate Leading Pedestrian Interval benefits, quantify turning-vehicle conflict exposure, and verify peak queue containment. The recommendations panel suggests concrete improvements.",
+    text: "Finally, the school-zone safety audit. We check MUTCD pedestrian clearance requirements (FDW = W / 1.0668 m/s, exact 3.5 ft/s), evaluate Leading Pedestrian Interval benefits, quantify turning-vehicle conflict exposure, and verify peak queue containment. The recommendations panel suggests concrete improvements.",
   },
   {
     tab: "webster",

@@ -1,6 +1,8 @@
 # SignalFlow
 
-Offline-first Urban Traffic Signal Green-Wave, School-Zone Safety & Corridor Microsimulation Workbench.
+Offline-first traffic signal timing, green-wave optimization, and safety analysis.
+
+Urban Traffic Signal Green-Wave, School-Zone Safety & Corridor Microsimulation Workbench.
 
 Built for the UrbanForge Hackathon (https://urbanforge.devpost.com/).
 
@@ -12,13 +14,13 @@ Demo video: https://youtu.be/Us6fiChkYXk
 
 SignalFlow is a zero-dependency, offline-first traffic engineering workbench that runs entirely in the browser. It combines four analysis modules:
 
-1. **Webster Signal Timing & HCM Delay**: Optimal cycle length via Webster's formula `C_opt = (1.5L + 5) / (1 - Y)`, green split allocation proportional to critical flow ratios, degree of saturation, uniform + overflow delay, HCM Level of Service (A through F), and 95th-percentile queue spillback.
+1. **Webster Signal Timing & HCM Delay**: Optimal cycle length via Webster's formula `C_opt = (1.5L + 5) / (1 - Y)`, green split allocation proportional to critical flow ratios, degree of saturation, uniform + overflow delay, HCM Level of Service (A through F), and 95th-percentile back-of-queue spillback using the HCM discharge factor `1/(1 - q/s)` with an overflow queue term at `X >= 0.85`.
 
 2. **Corridor Green-Wave Progression**: True intersecting progression bandwidth calculation, optimal signal offset solver `phi_k = (d_k / v) mod C`, brute-force and coordinate-descent offset optimization for 3 to 6 intersection arterials, and time-space diagram trajectory generation.
 
 3. **Continuous-Position NaSch-Inspired Microsimulation**: Deterministic mesoscopic traffic simulator with continuous (fractional) positions and velocities inspired by the Nagel-Schreckenberg cellular automaton, featuring acceleration, safe-gap braking, stochastic dawdling, and red/green signal stops. Two independent seeded RNG streams (arrivals vs dawdling) guarantee before/after comparisons see identical vehicle arrivals. Same seed produces byte-identical telemetry. Reports average speed, throughput, total stops, idle CO2 emissions (0.8 g/s per EPA idle factors), and pedestrian crossing wait time.
 
-4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.07 m/s`), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring with monotonic turning-volume response, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
+4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.0668 m/s`, exact 3.5 ft/s), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring with monotonic turning-volume response, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
 
 An interactive workbench bar lets you scale volumes, adjust cruise speed and signal spacing, and toggle LPI seconds. All four modules re-run dynamically.
 
@@ -39,7 +41,7 @@ Then open http://localhost:8000 (or the URL printed by `npx serve`).
 The live version is at https://aariv.xyz/signalflow/.
 
 ```
-# Run the test suite (433 tests)
+# Run the test suite (440 tests)
 npm test
 
 # Run the verification script (115 checks)
@@ -95,6 +97,58 @@ signalflow-urbanforge/
 
 All presets share one cycle length across Webster timing, green-wave optimization, and microsimulation. The Webster formula computes the cycle from flow ratios, and that same cycle drives all three modules.
 
+The "before" baseline in all comparisons represents an **uncoordinated zero-offset corridor**: all signals are simultaneous (offset = 0). Real uncoordinated signals would have arbitrary non-zero offsets; zero-offset is the simplest deterministic baseline and yields zero progression bandwidth for multi-intersection corridors.
+
+## Measured Before/After Results (v5)
+
+All values below are exact deterministic outputs from `analyzePreset()` with default preset parameters. The baseline is the uncoordinated zero-offset corridor.
+
+### Microsimulation Comparison (identical arrival schedules)
+
+| Preset | Metric | Before | After | Delta | Direction |
+|--------|--------|--------|-------|-------|-----------|
+| High School | Avg Speed (km/h) | 15.51 | 19.75 | +4.24 | improved |
+| High School | Total Stops | 324 | 226 | -98 | improved |
+| High School | Total CO2 (g) | 12099.1 | 10595.9 | -1503.2 | improved |
+| High School | CO2/km (g/km) | 235.8 | 199.5 | -36.3 | improved |
+| High School | Ped Wait (s) | 19.00 | 19.01 | +0.01 | slightly worse |
+| High School | Throughput (veh/hr) | 226.7 | 260.0 | +33.3 | improved |
+| Downtown | Avg Speed (km/h) | 21.87 | 31.68 | +9.81 | improved |
+| Downtown | Total Stops | 556 | 220 | -336 | improved |
+| Downtown | Total CO2 (g) | 24193.4 | 21149.5 | -3043.9 | improved |
+| Downtown | CO2/km (g/km) | 204.3 | 168.6 | -35.7 | improved |
+| Downtown | Ped Wait (s) | 16.19 | 16.22 | +0.03 | slightly worse |
+| Downtown | Throughput (veh/hr) | 320.0 | 395.0 | +75.0 | improved |
+| Rush Hour | Avg Speed (km/h) | 3.36 | 3.60 | +0.24 | improved |
+| Rush Hour | Total Stops | 1205 | 1090 | -115 | improved |
+| Rush Hour | Total CO2 (g) | 43872.6 | 45075.6 | +1203.0 | **worse** |
+| Rush Hour | CO2/km (g/km) | 833.3 | 777.4 | -55.9 | improved |
+| Rush Hour | Ped Wait (s) | 51.33 | 51.06 | -0.27 | improved |
+| Rush Hour | Throughput (veh/hr) | 148.0 | 160.0 | +12.0 | improved |
+| Vision Zero | Avg Speed (km/h) | 13.11 | 14.60 | +1.49 | improved |
+| Vision Zero | Total Stops | 244 | 184 | -60 | improved |
+| Vision Zero | Total CO2 (g) | 3561.5 | 3304.2 | -257.3 | improved |
+| Vision Zero | CO2/km (g/km) | 220.7 | 200.9 | -19.8 | improved |
+| Vision Zero | Ped Wait (s) | 14.23 | 14.07 | -0.16 | improved |
+| Vision Zero | Throughput (veh/hr) | 200.0 | 224.0 | +24.0 | improved |
+
+### Honest Trade-Offs
+
+Three metrics worsen after optimization, and the UI shows them transparently:
+
+1. **Rush-hour total CO2: +1203.0 g (+2.7%)**. Optimized timing serves more vehicles (throughput 148 to 160 veh/hr). More vehicles on the road means more total emissions despite better per-km efficiency (CO2/km drops 55.9 g/km). This is the induced-demand effect: reducing delay attracts more throughput, which increases aggregate emissions even as per-vehicle efficiency improves.
+
+2. **High-school pedWait: +0.01 s** and **Downtown pedWait: +0.03 s**. Pedestrian wait depends on the red-time distribution across the signal cycle. Optimized offsets shift when reds occur relative to pedestrian arrivals, causing negligible (sub-0.05 s) increases on these two presets. Vision Zero and Rush Hour both improve.
+
+### Green-Wave Bandwidth (zero-offset baseline = 0 s for all presets)
+
+| Preset | Before BW | After BW | Gain | Before Stops | After Stops | Before Delay | After Delay |
+|--------|-----------|----------|------|--------------|-------------|--------------|-------------|
+| High School | 0 s | 20.54 s | +20.54 s | 1.9 | 1.1 | 47.45 s | 11.57 s |
+| Downtown | 0 s | 21.77 s | +21.77 s | 1.9 | 1.1 | 29.45 s | 10.59 s |
+| Rush Hour | 0 s | 45.00 s | +45.00 s | 1.3 | 0.3 | 119.93 s | 10.50 s |
+| Vision Zero | 0 s | 12.65 s | +12.65 s | 2.5 | 1.2 | 45.26 s | 7.58 s |
+
 ## Design Principles
 
 - **Zero external runtime URLs**: No CDNs, no Google Fonts, no external fetch. Pure local HTML/CSS/ES modules + SVG/Canvas.
@@ -105,7 +159,7 @@ All presets share one cycle length across Webster timing, green-wave optimizatio
 ## Verification
 
 ```
-npm test        # 433 deterministic unit tests via node --test
+npm test        # 440 deterministic unit tests via node --test
 npm run check   # 115 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
@@ -125,14 +179,14 @@ The check script verifies:
 |--------|-------|
 | Engine modules | 8 files, ~2,285 lines |
 | Application (js/app.js) | ~1,135 lines |
-| Test suite | 9 files, ~4,134 lines, 433 tests |
+| Test suite | 9 files, ~4,200 lines, 440 tests |
 | Verification script | 115 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (433 tests, 115 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (440 tests, 115 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

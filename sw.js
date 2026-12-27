@@ -4,7 +4,7 @@
  * Zero external URLs, zero network calls beyond same-origin static assets.
  */
 
-const CACHE_NAME = "signalflow-v8";
+const CACHE_NAME = "signalflow-v9";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -21,6 +21,7 @@ const PRECACHE_ASSETS = [
   "./src/engine/verdict.js",
   "./src/engine/scenario.js",
   "./src/engine/cyclesweep.js",
+  "./src/engine/policypareto.js",
 ];
 
 self.addEventListener("install", (event) => {

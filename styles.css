@@ -565,6 +565,80 @@ tbody tr:hover { background: var(--surface-2); }
   border-left: 3px solid var(--accent);
 }
 
+/* Multi-Policy Comparison & Pareto Frontier (v8).
+   Policy buttons use --surface / --text / --accent tokens (>= 4.5:1 text,
+   >= 3:1 borders in both themes). Pareto chart uses the same token set as
+   the v7 cycle sweep chart. */
+.policy-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.policy-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 16px;
+  min-height: 44px;
+  text-align: left;
+}
+.policy-btn-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.policy-btn-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.policy-btn-active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.policy-btn-active .policy-btn-name {
+  color: var(--accent-contrast);
+}
+.policy-btn-active .policy-btn-meta {
+  color: var(--accent-contrast);
+  opacity: 0.85;
+}
+.policy-delta-readout {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  min-height: 44px;
+}
+.policy-delta-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.policy-delta-summary {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.policy-delta-detail {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.policy-active-row {
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.policy-active-row td:first-child {
+  border-left: 3px solid var(--accent);
+}
+
 /* Print-only municipal audit sheet: hidden on screen, visible in print */
 .print-audit { display: none; }
 
@@ -584,6 +658,7 @@ tbody tr:hover { background: var(--surface-2); }
   .sim-controls,
   .cycle-preview,
   .cycle-sweep-card,
+  .policy-pareto-card,
   #copy-link-btn {
     display: none !important;
   }
@@ -751,5 +826,12 @@ tbody tr:hover { background: var(--surface-2); }
     width: 100%;
     height: 44px;
     cursor: pointer;
+  }
+  .policy-btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+  .policy-buttons {
+    gap: 8px;
   }
 }

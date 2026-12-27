@@ -94,6 +94,16 @@ import {
   CYCLE_SWEEP_MIN,
   CYCLE_SWEEP_MAX,
 } from "../src/engine/cyclesweep.js";
+import {
+  POLICIES,
+  POLICY_IDS,
+  getPolicy,
+  evaluatePolicy,
+  dominates,
+  paretoFrontier,
+  policySweep,
+  policyDelta,
+} from "../src/engine/policypareto.js";
 
 // ---------------------------------------------------------------------------
 // Application state
@@ -109,6 +119,8 @@ const state = {
     cruiseSpeedMph: null, // null = use preset default
     spacingScale: 1.0, // 0.5 - 2.0
     lpiSec: null, // null = use preset default
+    fixedCycleLength: null, // null = Webster optimal; number = fixed cycle override (s)
+    activePolicyId: null, // null = no policy override; string = policy id from POLICIES
   },
   sim: {
     playing: false,
@@ -126,6 +138,7 @@ const state = {
     steps: [],
   },
   cyclePreview: null, // scrubbed cycle length (s) for the sensitivity curve, null = follow active cycle
+  policySweep: null, // cached policy sweep result for the Pareto chart
 };
 
 // ---------------------------------------------------------------------------
@@ -213,7 +226,7 @@ async function loadPreset(id, skipWorkbenchReset = false) {
   // Reset workbench overrides when switching presets, unless we are
   // restoring a shared scenario link (skipWorkbenchReset = true).
   if (!skipWorkbenchReset) {
-    state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null };
+    state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null, fixedCycleLength: null, activePolicyId: null };
   }
   document.querySelectorAll(".preset-btn").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-preset") === id);
@@ -267,19 +280,29 @@ async function rerunAnalysis() {
     modified.safety.lpiSec = wb.lpiSec;
   }
 
+  // Fixed cycle length override (from policy click-to-apply).
+  const websterParams =
+    wb.fixedCycleLength != null
+      ? { ...modified.webster, fixedCycleLength: wb.fixedCycleLength }
+      : modified.webster;
+
   // Run the full pipeline on the modified preset.
   const webster = await import("../src/engine/webster.js");
   const greenwave = await import("../src/engine/greenwave.js");
   const microsim = await import("../src/engine/microsim.js");
   const safety = await import("../src/engine/safety.js");
 
-  const timingPlan = webster.intersectionTimingPlan(modified.webster);
+  const timingPlan = webster.intersectionTimingPlan(websterParams);
   const C = timingPlan.cycleLength;
 
   // Propagate timing consistency: scale corridor-level greens by the ratio
   // of modified-to-baseline Webster effective green. This keeps Green-Wave
   // and Microsim greens consistent with the Webster plan when volume changes.
-  const baseTimingPlan = webster.intersectionTimingPlan(base.webster);
+  const baseTimingPlan = webster.intersectionTimingPlan(
+    wb.fixedCycleLength != null
+      ? { ...base.webster, fixedCycleLength: wb.fixedCycleLength }
+      : base.webster
+  );
   const greenScale =
     baseTimingPlan.effectiveGreen > 0
       ? timingPlan.effectiveGreen / baseTimingPlan.effectiveGreen
@@ -373,11 +396,14 @@ function initWorkbench() {
 
   lpiSelect.addEventListener("change", () => {
     state.workbench.lpiSec = Number(lpiSelect.value);
+    // Manual LPI change overrides any active policy's LPI setting.
+    state.workbench.activePolicyId = null;
+    state.workbench.fixedCycleLength = null;
     rerunAnalysis();
   });
 
   resetBtn.addEventListener("click", () => {
-    state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null };
+    state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null, fixedCycleLength: null, activePolicyId: null };
     syncWorkbenchFromPreset();
     rerunAnalysis();
   });
@@ -426,6 +452,7 @@ function renderAll() {
   renderSafety();
   renderPrintAudit();
   renderCycleSweep();
+  renderPolicies();
 }
 
 // --- Print Municipal Audit Sheet ---
@@ -484,7 +511,7 @@ function renderPrintAudit() {
     <div class="print-meta">
       Preset: <strong>${escapeHtml(a.preset.name)}</strong> &nbsp;|&nbsp;
       Generated: ${new Date().toISOString().slice(0, 10)} &nbsp;|&nbsp;
-      SignalFlow v7 deterministic engineering workbench
+      SignalFlow v8 deterministic engineering workbench
     </div>
 
     <h2>1. Signal Timing Plan (Webster Method)</h2>
@@ -602,6 +629,8 @@ function restoreScenarioFromHash() {
     cruiseSpeedMph: decoded.cruiseSpeedMph,
     spacingScale: decoded.spacingScale != null ? decoded.spacingScale : 1.0,
     lpiSec: decoded.lpiSec,
+    fixedCycleLength: null,
+    activePolicyId: null,
   };
   return true;
 }
@@ -635,6 +664,9 @@ function renderActiveTab() {
       break;
     case "safety":
       renderSafety();
+      break;
+    case "policies":
+      renderPolicies();
       break;
   }
 }
@@ -1758,6 +1790,526 @@ function renderCycleSweepPrint(sweep) {
 }
 
 // ---------------------------------------------------------------------------
+// Multi-Policy Comparison & Pareto Frontier (v8)
+//
+// Rendered with pure createElement / createElementNS / textContent only:
+// zero raw HTML string injection with dynamic data, zero hardcoded hex
+// colors (all paints reference theme CSS variables), zero unseeded
+// randomness. Every metric comes from src/engine/policypareto.js which
+// calls the existing webster / safety / scenario / microsim engine
+// functions. Clicking a policy button snaps the live intersection to that
+// policy's timing plan via the workbench fixedCycleLength + lpiSec
+// overrides.
+// ---------------------------------------------------------------------------
+
+function renderPolicies() {
+  if (!state.analysis) return;
+  const modified = state.analysis.modifiedPreset || getPreset(state.activePreset);
+  if (!modified) return;
+
+  const sweep = policySweep(modified.webster, modified.safety);
+  state.policySweep = sweep;
+
+  renderPolicyButtons(sweep);
+  renderParetoChart(sweep);
+  renderPolicyMatrix(sweep);
+  renderPolicyDeltaReadout(sweep);
+  renderPolicyPrint(sweep);
+}
+
+/**
+ * Apply a policy to the live intersection: set the workbench fixed cycle
+ * length and LPI overrides, then rerun the full analysis pipeline.
+ */
+function applyPolicy(policyId) {
+  const policy = getPolicy(policyId);
+  if (!policy) return;
+  cancelDemo();
+  state.workbench.fixedCycleLength = policy.fixedCycleLength;
+  state.workbench.lpiSec = policy.lpiSec;
+  state.workbench.activePolicyId = policyId;
+  syncWorkbenchFromPreset();
+  rerunAnalysis();
+}
+
+function renderPolicyButtons(sweep) {
+  const container = document.getElementById("policy-buttons");
+  if (!container) return;
+  container.replaceChildren();
+
+  const activeId = state.workbench.activePolicyId;
+  for (const policy of POLICIES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn policy-btn";
+    btn.setAttribute("data-policy", policy.id);
+    btn.setAttribute("aria-pressed", String(policy.id === activeId));
+    if (policy.id === activeId) btn.classList.add("policy-btn-active");
+    btn.title = policy.description;
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "policy-btn-name";
+    nameSpan.textContent = policy.shortName;
+    btn.appendChild(nameSpan);
+
+    const point = sweep.points.find((p) => p.policyId === policy.id);
+    if (point) {
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "policy-btn-meta";
+      const delayStr = point.unbounded ? "unbounded" : `${point.delaySecPerVeh.toFixed(1)}s`;
+      metaSpan.textContent = `${delayStr} / ${point.safetyScore.toFixed(0)} safe`;
+      btn.appendChild(metaSpan);
+    }
+
+    btn.addEventListener("click", () => applyPolicy(policy.id));
+    container.appendChild(btn);
+  }
+}
+
+function renderParetoChart(sweep) {
+  const container = document.getElementById("pareto-chart");
+  if (!container) return;
+  container.replaceChildren();
+
+  const W = 900;
+  const H = 380;
+  const margin = { top: 30, right: 40, bottom: 56, left: 72 };
+  const plotW = W - margin.left - margin.right;
+  const plotH = H - margin.top - margin.bottom;
+
+  const pts = sweep.points;
+
+  // X domain: delay (s/veh). Clamp Infinity to a visible max.
+  const finiteDelays = pts.filter((p) => Number.isFinite(p.delaySecPerVeh)).map((p) => p.delaySecPerVeh);
+  const xMin = finiteDelays.length > 0 ? Math.min(...finiteDelays) : 0;
+  const xMaxRaw = finiteDelays.length > 0 ? Math.max(...finiteDelays) : 1;
+  const hasUnbounded = pts.some((p) => !Number.isFinite(p.delaySecPerVeh));
+  const xMax = hasUnbounded ? xMaxRaw * 1.5 : xMaxRaw * 1.08 || 1;
+  const xSpan = xMax - xMin > 0 ? xMax - xMin : 1;
+  const xScale = (v) =>
+    margin.left + ((Number.isFinite(v) ? Math.min(v, xMax) : xMax) - xMin) / xSpan * plotW;
+
+  // Y domain: safety score (0-100), inverted so higher safety is higher on chart.
+  const yMin = 0;
+  const yMax = 100;
+  const yScale = (v) => margin.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+
+  // CO2 bubble radius: scale by co2GramsPerVeh relative to max finite CO2.
+  const finiteCo2 = pts.filter((p) => Number.isFinite(p.co2GramsPerVeh)).map((p) => p.co2GramsPerVeh);
+  const maxCo2 = finiteCo2.length > 0 ? Math.max(...finiteCo2) : 1;
+  const minCo2 = finiteCo2.length > 0 ? Math.min(...finiteCo2) : 0;
+  const co2Span = maxCo2 - minCo2 > 0 ? maxCo2 - minCo2 : 1;
+  const bubbleR = (co2) => {
+    if (!Number.isFinite(co2)) return 14;
+    return 6 + ((co2 - minCo2) / co2Span) * 10;
+  };
+
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${W} ${H}`,
+    role: "img",
+    "aria-label": "Pareto trade-off frontier: vehicle delay versus pedestrian safety score, bubble size encodes CO2 emissions",
+    "data-chart": "pareto-frontier",
+  });
+
+  // Plot background
+  svg.appendChild(
+    svgEl("rect", {
+      x: margin.left,
+      y: margin.top,
+      width: plotW,
+      height: plotH,
+      fill: "var(--surface-2)",
+      stroke: "var(--border)",
+    })
+  );
+
+  // Y gridlines + labels (safety score)
+  for (let i = 0; i <= 5; i++) {
+    const val = (yMax / 5) * i;
+    const y = yScale(val);
+    svg.appendChild(
+      svgEl("line", {
+        x1: margin.left,
+        y1: y,
+        x2: margin.left + plotW,
+        y2: y,
+        stroke: "var(--border)",
+        "stroke-width": 0.5,
+        opacity: 0.5,
+      })
+    );
+    svg.appendChild(
+      svgText(margin.left - 8, y + 4, val.toFixed(0), {
+        "text-anchor": "end",
+        "font-size": 10,
+        fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // X gridlines + labels (delay)
+  const xTickCount = 5;
+  for (let i = 0; i <= xTickCount; i++) {
+    const val = xMin + (xSpan / xTickCount) * i;
+    const x = xScale(val);
+    svg.appendChild(
+      svgEl("line", {
+        x1: x,
+        y1: margin.top,
+        x2: x,
+        y2: margin.top + plotH,
+        stroke: "var(--border)",
+        "stroke-width": 0.5,
+        opacity: 0.5,
+      })
+    );
+    svg.appendChild(
+      svgText(x, margin.top + plotH + 18, val.toFixed(0), {
+        "text-anchor": "middle",
+        "font-size": 10,
+        fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // Axis titles
+  svg.appendChild(
+    svgText(margin.left + plotW / 2, H - 8, "Vehicle Delay (s/veh)", {
+      "text-anchor": "middle",
+      "font-size": 12,
+      fill: "var(--text)",
+    })
+  );
+  svg.appendChild(
+    svgText(16, margin.top + plotH / 2, "Pedestrian Safety Score (0-100)", {
+      "text-anchor": "middle",
+      "font-size": 12,
+      fill: "var(--text)",
+      transform: `rotate(-90 16 ${margin.top + plotH / 2})`,
+    })
+  );
+
+  // Pareto frontier connecting line (sorted by delay ascending)
+  const frontierSorted = [...sweep.frontier].sort((a, b) => {
+    const da = Number.isFinite(a.delaySecPerVeh) ? a.delaySecPerVeh : Infinity;
+    const db = Number.isFinite(b.delaySecPerVeh) ? b.delaySecPerVeh : Infinity;
+    return da - db;
+  });
+  if (frontierSorted.length > 1) {
+    const frontierPath = frontierSorted
+      .map((p, i) => `${i === 0 ? "M" : "L"}${xScale(p.delaySecPerVeh).toFixed(1)},${yScale(p.safetyScore).toFixed(1)}`)
+      .join(" ");
+    svg.appendChild(
+      svgEl("path", {
+        d: frontierPath,
+        fill: "none",
+        stroke: "var(--green)",
+        "stroke-width": 2,
+        "stroke-dasharray": "6 3",
+        opacity: 0.7,
+        "data-frontier-line": "true",
+      })
+    );
+  }
+
+  // Policy points as bubbles
+  const activeId = state.workbench.activePolicyId;
+  for (const p of pts) {
+    const cx = xScale(p.delaySecPerVeh);
+    const cy = yScale(p.safetyScore);
+    const r = bubbleR(p.co2GramsPerVeh);
+    const isActive = p.policyId === activeId;
+    const isPareto = p.isParetoOptimal;
+
+    const g = svgEl("g", {
+      "data-policy-point": p.policyId,
+      "data-pareto": String(isPareto),
+      "data-active": String(isActive),
+    });
+
+    // Outer ring for Pareto-optimal points
+    if (isPareto) {
+      g.appendChild(
+        svgEl("circle", {
+          cx,
+          cy,
+          r: r + 4,
+          fill: "none",
+          stroke: "var(--green)",
+          "stroke-width": 2,
+          opacity: 0.6,
+        })
+      );
+    }
+
+    // Main bubble
+    g.appendChild(
+      svgEl("circle", {
+        cx,
+        cy,
+        r,
+        fill: isActive ? "var(--accent)" : isPareto ? "var(--chart-bar-1)" : "var(--chart-bar-2)",
+        stroke: isActive ? "var(--accent)" : "var(--surface)",
+        "stroke-width": isActive ? 3 : 2,
+        opacity: isActive ? 1 : 0.85,
+      })
+    );
+
+    // Active ring
+    if (isActive) {
+      g.appendChild(
+        svgEl("circle", {
+          cx,
+          cy,
+          r: r + 7,
+          fill: "none",
+          stroke: "var(--accent)",
+          "stroke-width": 2,
+          "stroke-dasharray": "4 2",
+        })
+      );
+    }
+
+    // Policy label
+    const labelY = cy - r - 8;
+    g.appendChild(
+      svgText(cx, labelY, p.shortName, {
+        "text-anchor": "middle",
+        "font-size": 10,
+        "font-weight": isActive ? 700 : 400,
+        fill: "var(--text)",
+      })
+    );
+
+    svg.appendChild(g);
+  }
+
+  container.appendChild(svg);
+
+  // Legend (safe DOM)
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  const items = [
+    ["var(--chart-bar-1)", "Pareto-optimal policy"],
+    ["var(--chart-bar-2)", "Dominated policy"],
+    ["var(--accent)", "Active policy"],
+    ["var(--green)", "Pareto frontier"],
+  ];
+  for (const [color, label] of items) {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    const swatch = document.createElement("span");
+    swatch.className = "legend-swatch";
+    swatch.style.background = color;
+    swatch.style.height = "12px";
+    swatch.style.width = "12px";
+    swatch.style.borderRadius = "50%";
+    item.appendChild(swatch);
+    const text = document.createElement("span");
+    text.textContent = label;
+    item.appendChild(text);
+    legend.appendChild(item);
+  }
+  const co2Note = document.createElement("span");
+  co2Note.className = "legend-item";
+  co2Note.textContent = "Bubble size = CO2 (g/veh), larger = more emissions";
+  legend.appendChild(co2Note);
+  container.appendChild(legend);
+}
+
+function renderPolicyMatrix(sweep) {
+  const tbody = document.querySelector("#policy-matrix-table tbody");
+  if (!tbody) return;
+  tbody.replaceChildren();
+
+  const activeId = state.workbench.activePolicyId;
+  for (const p of sweep.points) {
+    const tr = document.createElement("tr");
+    if (p.policyId === activeId) tr.className = "policy-active-row";
+    tr.setAttribute("data-policy-row", p.policyId);
+
+    const cells = [
+      p.name,
+      Number(p.cycleLength.toFixed(1)),
+      p.lpiSec,
+      p.unbounded ? "unbounded" : p.delaySecPerVeh.toFixed(1),
+      p.safetyScore.toFixed(1),
+      Number.isFinite(p.co2GramsPerVeh) ? p.co2GramsPerVeh.toFixed(1) : "unbounded",
+      p.los,
+      p.isParetoOptimal ? "Frontier" : p.dominatedBy.length > 0 ? `Dominated by ${p.dominatedBy.length}` : "",
+    ];
+    for (const c of cells) {
+      const td = document.createElement("td");
+      td.textContent = String(c);
+      tr.appendChild(td);
+    }
+
+    // Click row to apply policy
+    tr.addEventListener("click", () => applyPolicy(p.policyId));
+    tr.style.cursor = "pointer";
+    tbody.appendChild(tr);
+  }
+}
+
+function renderPolicyDeltaReadout(sweep) {
+  const container = document.getElementById("policy-delta-readout");
+  if (!container) return;
+  container.replaceChildren();
+
+  const activeId = state.workbench.activePolicyId;
+  if (!activeId) {
+    const hint = document.createElement("p");
+    hint.className = "policy-delta-hint";
+    hint.textContent =
+      "Click any policy button above or any row in the matrix to snap the live intersection to that timing plan. The honest trade-off delta will appear here.";
+    container.appendChild(hint);
+    return;
+  }
+
+  const activePoint = sweep.points.find((p) => p.policyId === activeId);
+  if (!activePoint) return;
+
+  // Find the best alternative to compare against (the Pareto frontier point
+  // with the lowest delay that is not the active policy).
+  const alternatives = sweep.frontier.filter((p) => p.policyId !== activeId);
+  if (alternatives.length === 0) {
+    const p = document.createElement("p");
+    p.className = "policy-delta-summary";
+    p.textContent = `${activePoint.name} is the only Pareto-optimal policy for this demand. No trade-off alternative exists.`;
+    container.appendChild(p);
+    return;
+  }
+
+  // Compare against the frontier point with the best (lowest) delay
+  const compareTarget = alternatives.reduce((best, p) =>
+    (Number.isFinite(p.delaySecPerVeh) ? p.delaySecPerVeh : Infinity) <
+    (Number.isFinite(best.delaySecPerVeh) ? best.delaySecPerVeh : Infinity)
+      ? p
+      : best
+  );
+
+  const delta = policyDelta(compareTarget, activePoint);
+
+  const summary = document.createElement("p");
+  summary.className = "policy-delta-summary";
+  summary.textContent = delta.summary;
+  container.appendChild(summary);
+
+  const detail = document.createElement("p");
+  detail.className = "policy-delta-detail";
+  const parts = [];
+  if (Number.isFinite(delta.delayDelta)) {
+    const sign = delta.delayDelta > 0 ? "+" : "";
+    parts.push(`Delay ${sign}${delta.delayDelta.toFixed(1)} s/veh vs ${compareTarget.shortName}`);
+  } else {
+    parts.push(`Delay ${delta.delayDelta === Infinity ? "unbounded" : "improved to finite"} vs ${compareTarget.shortName}`);
+  }
+  const safetySign = delta.safetyDelta > 0 ? "+" : "";
+  parts.push(`Safety ${safetySign}${delta.safetyDelta.toFixed(1)} pts`);
+  if (Number.isFinite(delta.co2Delta)) {
+    const co2Sign = delta.co2Delta > 0 ? "+" : "";
+    parts.push(`CO2 ${co2Sign}${delta.co2Delta.toFixed(1)} g/veh`);
+  }
+  detail.textContent = parts.join(" | ");
+  container.appendChild(detail);
+}
+
+/**
+ * Print-only condensed policy comparison summary for the municipal audit
+ * sheet. Inserted before the Recommendations heading. Built with safe DOM.
+ */
+function renderPolicyPrint(sweep) {
+  const container = document.getElementById("print-audit-content");
+  if (!container) return;
+  const existing = document.getElementById("policy-print");
+  if (existing) existing.remove();
+
+  const activeId = state.workbench.activePolicyId;
+  const activePoint = activeId ? sweep.points.find((p) => p.policyId === activeId) : null;
+
+  const parts = [];
+  parts.push(`${sweep.frontier.length} of ${sweep.points.length} policies on the Pareto frontier`);
+  if (sweep.bestDelay) {
+    parts.push(`lowest delay: ${sweep.bestDelay.shortName} (${Number.isFinite(sweep.bestDelay.delaySecPerVeh) ? sweep.bestDelay.delaySecPerVeh.toFixed(1) : "unbounded"} s/veh)`);
+  }
+  if (sweep.bestSafety) {
+    parts.push(`highest safety: ${sweep.bestSafety.shortName} (${sweep.bestSafety.safetyScore.toFixed(1)} pts)`);
+  }
+  if (sweep.bestCo2) {
+    parts.push(`lowest CO2: ${sweep.bestCo2.shortName} (${Number.isFinite(sweep.bestCo2.co2GramsPerVeh) ? sweep.bestCo2.co2GramsPerVeh.toFixed(1) : "unbounded"} g/veh)`);
+  }
+  if (activePoint) {
+    parts.push(`ACTIVE: ${activePoint.name} (delay ${Number.isFinite(activePoint.delaySecPerVeh) ? activePoint.delaySecPerVeh.toFixed(1) : "unbounded"} s/veh, safety ${activePoint.safetyScore.toFixed(1)}, CO2 ${Number.isFinite(activePoint.co2GramsPerVeh) ? activePoint.co2GramsPerVeh.toFixed(1) : "unbounded"} g/veh)`);
+  }
+
+  // Build a compact table of all policies
+  const section = document.createElement("section");
+  section.id = "policy-print";
+  const h2 = document.createElement("h2");
+  h2.textContent = "7. Multi-Policy Pareto Comparison";
+  section.appendChild(h2);
+
+  const summary = document.createElement("div");
+  summary.className = "print-summary";
+  summary.textContent = parts.join(" | ");
+  section.appendChild(summary);
+
+  const table = document.createElement("table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const h of ["Policy", "Cycle (s)", "LPI (s)", "Delay (s/veh)", "Safety", "CO2 (g/veh)", "Pareto"]) {
+    const th = document.createElement("th");
+    th.textContent = h;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  for (const p of sweep.points) {
+    const tr = document.createElement("tr");
+    const cells = [
+      p.shortName + (p.policyId === activeId ? " (active)" : ""),
+      Number(p.cycleLength.toFixed(1)),
+      p.lpiSec,
+      p.unbounded ? "unbounded" : p.delaySecPerVeh.toFixed(1),
+      p.safetyScore.toFixed(1),
+      Number.isFinite(p.co2GramsPerVeh) ? p.co2GramsPerVeh.toFixed(1) : "unbounded",
+      p.isParetoOptimal ? "Yes" : "No",
+    ];
+    for (const c of cells) {
+      const td = document.createElement("td");
+      td.textContent = String(c);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  section.appendChild(table);
+
+  // Insert before Recommendations heading (renumbered to section 8)
+  const recsHeading = container.querySelector("#print-recs-heading");
+  if (recsHeading) {
+    recsHeading.textContent = "8. Recommendations";
+    container.insertBefore(section, recsHeading);
+  } else {
+    container.appendChild(section);
+  }
+}
+
+function initPolicyButtons() {
+  // Delegated listener on the policy buttons container. Buttons are
+  // re-rendered on every analysis update, so we listen on the parent.
+  const container = document.getElementById("policy-buttons");
+  if (!container) return;
+  container.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-policy]");
+    if (!btn) return;
+    applyPolicy(btn.getAttribute("data-policy"));
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Export handlers
 // ---------------------------------------------------------------------------
 
@@ -1923,7 +2475,18 @@ async function init() {
   initSimControls();
   initCopyLink();
   initCyclePreview();
+  initPolicyButtons();
   document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+
+  // Native Cmd+P / Ctrl+P: ensure the print audit sheet is fully rendered
+  // (including the policy Pareto summary) before the print dialog opens.
+  window.addEventListener("beforeprint", () => {
+    if (state.analysis) {
+      renderPrintAudit();
+      renderCycleSweep();
+      renderPolicies();
+    }
+  });
 
   // Register service worker for offline-first caching.
   if ("serviceWorker" in navigator) {

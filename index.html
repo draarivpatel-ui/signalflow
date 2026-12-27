@@ -73,6 +73,7 @@
     <button class="tab" role="tab" aria-selected="false" data-tab="greenwave" type="button">Green-Wave Time-Space</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="microsim" type="button">Corridor Microsim</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="safety" type="button">School-Zone Safety</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="policies" type="button">Policy Comparison</button>
   </nav>
 
   <main class="content">
@@ -215,6 +216,36 @@
         </div>
       </div>
     </section>
+
+    <!-- Policy Comparison & Pareto Frontier Tab -->
+    <section id="tab-policies" class="tab-panel" role="tabpanel">
+      <div class="panel-grid">
+        <div class="card card-wide policy-pareto-card">
+          <h2>Multi-Policy Comparison &amp; Pareto Trade-Off Frontier</h2>
+          <p class="card-subtitle">Every built-in policy runs through the same deterministic engine against the active demand. Bubble size encodes honest CO2 delta. Click a policy to snap the live intersection to that timing plan.</p>
+          <div id="policy-buttons" class="policy-buttons" role="group" aria-label="Signal timing policies"></div>
+          <div id="pareto-chart" class="svg-container"></div>
+          <div id="policy-delta-readout" class="policy-delta-readout" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="panel-grid" style="margin-top:20px">
+        <div class="card card-wide">
+          <h2>Policy Comparison Matrix</h2>
+          <div class="table-wrap">
+            <table id="policy-matrix-table">
+              <thead>
+                <tr>
+                  <th>Policy</th><th>Cycle (s)</th><th>LPI (s)</th>
+                  <th>Delay (s/veh)</th><th>Safety</th><th>CO2 (g/veh)</th>
+                  <th>LOS</th><th>Pareto</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Print-only municipal audit sheet -->
@@ -224,7 +255,7 @@
   </section>
 
   <footer class="app-footer">
-    <p>SignalFlow v7 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
+    <p>SignalFlow v8 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
   </footer>
 
   <script type="module" src="js/app.js"></script>

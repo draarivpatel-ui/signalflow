@@ -390,10 +390,10 @@ test("cyclesweep: oversaturated takeaway says retiming cannot fix it", () => {
 // Service worker signalflow-v8 scope
 // ---------------------------------------------------------------------------
 
-test("sw.js: cache name is signalflow-v8", () => {
+test("sw.js: cache name is signalflow-v9", () => {
   const match = sw.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
   assert.ok(match, "CACHE_NAME not found");
-  assert.equal(match[1], "signalflow-v8");
+  assert.equal(match[1], "signalflow-v9");
 });
 
 test("sw.js: old cache cleanup stays prefix-scoped to signalflow-", () => {
@@ -474,9 +474,9 @@ test("dom: index.html contains the cycle sweep containers", () => {
   }
 });
 
-test("dom: index.html footer and print meta say v7", () => {
-  assert.ok(html.includes("SignalFlow v7"), "footer not bumped to v7");
-  assert.ok(appJs.includes("SignalFlow v7 deterministic engineering workbench"), "print meta not bumped");
+test("dom: index.html footer and print meta say v8", () => {
+  assert.ok(html.includes("SignalFlow v8"), "footer not bumped to v8");
+  assert.ok(appJs.includes("SignalFlow v8 deterministic engineering workbench"), "print meta not bumped");
 });
 
 // ---------------------------------------------------------------------------

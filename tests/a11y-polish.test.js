@@ -169,13 +169,13 @@ test("favicon: index.html contains no http:// or https:// anywhere", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Fix 4: Service worker cache bumped to signalflow-v8
+// Fix 4: Service worker cache bumped to signalflow-v9
 // ---------------------------------------------------------------------------
 
-test("sw.js: cache name is signalflow-v8", () => {
+test("sw.js: cache name is signalflow-v9", () => {
   const match = sw.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
   assert.ok(match, "CACHE_NAME not found in sw.js");
-  assert.equal(match[1], "signalflow-v8", `cache name is ${match[1]}, expected signalflow-v8`);
+  assert.equal(match[1], "signalflow-v9", `cache name is ${match[1]}, expected signalflow-v9`);
 });
 
 test("sw.js: navigation requests get offline fallback to index.html", () => {

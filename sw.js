@@ -1,10 +1,13 @@
-/* SignalFlow Service Worker - offline-first cache-first strategy.
+/* SignalFlow Service Worker - network-first with cache update and offline fallback.
  * Precaches all local HTML/CSS/JS assets on install.
- * Cleans up old caches on activate.
+ * App shell assets (navigations, .html, .js, .css) are fetched network-first so
+ * returning visitors immediately get the latest version when online; the cache
+ * is updated with each fresh response, and the cached copy is served when
+ * offline. Cleans up old signalflow- caches on activate.
  * Zero external URLs, zero network calls beyond same-origin static assets.
  */
 
-const CACHE_NAME = "signalflow-v9";
+const CACHE_NAME = "signalflow-v10";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -23,6 +26,14 @@ const PRECACHE_ASSETS = [
   "./src/engine/cyclesweep.js",
   "./src/engine/policypareto.js",
 ];
+
+// True for app shell assets: navigations plus same-origin .html/.js/.css and
+// directory URLs. Everything else is left to the browser default.
+function isAppShellRequest(request) {
+  if (request.mode === "navigate") return true;
+  const path = new URL(request.url).pathname;
+  return /\.(html|js|css)$/.test(path) || path.endsWith("/");
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -46,43 +57,54 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
   // Navigation requests: network-first with offline fallback to cached index.html.
-  // This ensures the app shell loads even when offline and the specific page
-  // is not in cache.
+  // Fresh responses update the cached app shell so the next offline reload
+  // still works with the latest version.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(() =>
-        caches.open(CACHE_NAME).then((cache) =>
-          cache.match("./index.html", { ignoreSearch: true })
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            return caches.open(CACHE_NAME).then((cache) =>
+              cache.put("./index.html", clone).then(() => response)
+            );
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.open(CACHE_NAME).then((cache) =>
+            cache.match("./index.html", { ignoreSearch: true })
+          )
         )
-      )
     );
     return;
   }
 
-  // Cache-first for all other requests: serve from SignalFlow's own cache, fall back to network.
+  // App shell assets (.js, .css, .html): network-first, then update the cache
+  // with the fresh response, and fall back to the cached copy when offline.
+  // This replaces the old sticky cache-first strategy that served stale assets
+  // to returning visitors indefinitely.
   // ignoreSearch: true ensures URLs with query strings still match cached entries.
   // The cache.put is chained inside respondWith (not fire-and-forget) so the
   // service worker stays alive until the put completes.
-  event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((response) => {
-          // Only cache successful same-origin GET responses.
-          if (
-            response.ok &&
-            event.request.method === "GET" &&
-            new URL(event.request.url).origin === self.location.origin
-          ) {
-            const clone = response.clone();
-            // Chain cache.put inside respondWith so it is awaited, never
-            // fire-and-forget. The SW stays alive until the put resolves.
-            return cache.put(event.request, clone).then(() => response);
-          }
-          return response;
-        });
-      })
-    )
-  );
+  if (isAppShellRequest(event.request)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        fetch(event.request)
+          .then((response) => {
+            if (response.ok) {
+              const clone = response.clone();
+              return cache.put(event.request, clone).then(() => response);
+            }
+            return response;
+          })
+          .catch(() => cache.match(event.request, { ignoreSearch: true }))
+      )
+    );
+  }
 });

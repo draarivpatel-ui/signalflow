@@ -492,6 +492,158 @@ tbody tr:hover { background: var(--surface-2); }
   font-size: 12px;
 }
 
+/* Card subtitle */
+.card-subtitle {
+  margin: -8px 0 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* LPI Trade-Off Sweep chart */
+.lpi-sweep-active-row {
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.lpi-sweep-active-row td:first-child {
+  border-left: 3px solid var(--accent);
+}
+
+/* Copy link button feedback */
+.btn-copied {
+  background: var(--green) !important;
+  color: #ffffff !important;
+  border-color: var(--green) !important;
+}
+
+/* Print-only municipal audit sheet: hidden on screen, visible in print */
+.print-audit { display: none; }
+
+/* ---------------------------------------------------------------------------
+   @media print: ink-friendly 1-page municipal audit sheet.
+   Hides all interactive chrome, shows only the print-audit section with
+   clean black-on-white typography optimized for laser printers.
+   --------------------------------------------------------------------------- */
+@media print {
+  .app-header,
+  .preset-bar,
+  .workbench-bar,
+  .tab-bar,
+  .app-footer,
+  .demo-overlay,
+  .export-row,
+  .sim-controls,
+  #copy-link-btn {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .content { padding: 0; max-width: none; }
+
+  .tab-panel { display: none !important; }
+  .tab-panel.active { display: block !important; }
+
+  .card {
+    border: 1px solid #999999;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .verdict-strip {
+    border: 1px solid #999999;
+    box-shadow: none;
+  }
+
+  .print-audit {
+    display: block;
+    font-family: Georgia, "Times New Roman", serif;
+    color: #000000;
+    max-width: 100%;
+  }
+
+  .print-title {
+    font-size: 20px;
+    border-bottom: 2px solid #000000;
+    padding-bottom: 6px;
+    margin: 0 0 16px;
+  }
+
+  .print-audit h2 {
+    font-size: 14px;
+    border-bottom: 1px solid #999999;
+    padding-bottom: 3px;
+    margin: 16px 0 8px;
+    color: #000000;
+  }
+
+  .print-audit table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    margin: 8px 0;
+  }
+
+  .print-audit th,
+  .print-audit td {
+    border: 1px solid #999999;
+    padding: 4px 8px;
+    text-align: right;
+    color: #000000;
+  }
+
+  .print-audit th {
+    background: #eeeeee;
+    text-align: center;
+    font-weight: 700;
+  }
+
+  .print-audit td:first-child,
+  .print-audit th:first-child {
+    text-align: left;
+  }
+
+  .print-audit .print-meta {
+    font-size: 11px;
+    color: #333333;
+    margin-bottom: 12px;
+  }
+
+  .print-audit .print-summary {
+    border: 1px solid #999999;
+    padding: 8px 12px;
+    margin: 8px 0;
+    font-size: 12px;
+  }
+
+  .print-audit ul {
+    padding-left: 20px;
+    font-size: 11px;
+  }
+
+  .print-audit li {
+    margin-bottom: 4px;
+  }
+
+  /* Ensure charts print with visible borders */
+  .svg-container svg {
+    max-width: 100%;
+  }
+
+  .bar-track {
+    border: 1px solid #999999;
+  }
+
+  /* Hide interactive-only elements inside cards */
+  .btn { display: none !important; }
+
+  /* Page break control */
+  .card-wide { break-inside: avoid; }
+}
+
 /* Mobile touch targets: WCAG 2.5.5 (AAA) 44x44px, WCAG 2.5.8 (AA) 24x24px minimum.
    All interactive controls get >= 44px min-height on viewports <= 768px. */
 @media (max-width: 768px) {

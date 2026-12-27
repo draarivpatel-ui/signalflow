@@ -22,7 +22,13 @@ SignalFlow is a zero-dependency, offline-first traffic engineering workbench tha
 
 4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.0668 m/s`, exact 3.5 ft/s), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring with monotonic turning-volume response, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
 
-An interactive workbench bar lets you scale volumes, adjust cruise speed and signal spacing, and toggle LPI seconds. All four modules re-run dynamically.
+5. **LPI Safety vs Delay Trade-Off Sweep** (new in v6): An interactive SVG chart and accessible table sweeping LPI values (0s, 2s, 4s, 6s, 8s) on the active preset, showing how each extra second of Leading Pedestrian Interval cuts pedestrian-vehicle conflicts, shifts the safety score, and adds vehicle delay. The active LPI point is highlighted.
+
+6. **Shareable Scenario Links** (new in v6): A "Copy Link" button encodes the active preset and workbench overrides into a compact, validated URL hash (`#scenario=...`). Opening the link restores the exact scenario. Malformed hashes are handled gracefully with zero console errors.
+
+7. **Print Municipal Audit Sheet** (new in v6): Ink-friendly `@media print` styling produces a clean 1-page corridor timing and pedestrian safety audit brief for municipal records.
+
+An interactive workbench bar lets you scale volumes, adjust cruise speed and signal spacing, and toggle LPI seconds. All modules re-run dynamically.
 
 ## Quick Start
 
@@ -41,10 +47,10 @@ Then open http://localhost:8000 (or the URL printed by `npx serve`).
 The live version is at https://aariv.xyz/signalflow/.
 
 ```
-# Run the test suite (440 tests)
+# Run the test suite (479 tests)
 npm test
 
-# Run the verification script (115 checks)
+# Run the verification script (129 checks)
 npm run check
 ```
 
@@ -69,6 +75,7 @@ signalflow-urbanforge/
       presets.js          4 realistic urban presets
       export.js           CSV/JSON/HTML export
       verdict.js          Corridor verdict strip formatter (pure)
+      scenario.js         LPI trade-off sweep + shareable scenario hash codec
   tests/
     rng.test.js           PRNG determinism tests
     webster.test.js       Webster formula and LOS boundary tests
@@ -79,6 +86,7 @@ signalflow-urbanforge/
     integration.test.js   Import resolution and cross-module tests
     verdict.test.js       Verdict strip formatter tests
     a11y-polish.test.js   WCAG contrast, favicon, cache, overlay regression tests
+    scenario.test.js      LPI sweep determinism, hash round-trip, clamping tests
   scripts/
     check.js              Verification script (syntax, imports, URLs, etc.)
   package.json
@@ -99,7 +107,7 @@ All presets share one cycle length across Webster timing, green-wave optimizatio
 
 The "before" baseline in all comparisons represents an **uncoordinated zero-offset corridor**: all signals are simultaneous (offset = 0). Real uncoordinated signals would have arbitrary non-zero offsets; zero-offset is the simplest deterministic baseline and yields zero progression bandwidth for multi-intersection corridors.
 
-## Measured Before/After Results (v5)
+## Measured Before/After Results (v6)
 
 All values below are exact deterministic outputs from `analyzePreset()` with default preset parameters. The baseline is the uncoordinated zero-offset corridor.
 
@@ -159,8 +167,8 @@ Three metrics worsen after optimization, and the UI shows them transparently:
 ## Verification
 
 ```
-npm test        # 440 deterministic unit tests via node --test
-npm run check   # 115 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm test        # 479 deterministic unit tests via node --test
+npm run check   # 129 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -177,16 +185,16 @@ The check script verifies:
 
 | Metric | Value |
 |--------|-------|
-| Engine modules | 8 files, ~2,285 lines |
-| Application (js/app.js) | ~1,135 lines |
-| Test suite | 9 files, ~4,200 lines, 440 tests |
-| Verification script | 115 automated checks |
+| Engine modules | 9 files, ~2,585 lines |
+| Application (js/app.js) | ~1,450 lines |
+| Test suite | 10 files, ~4,950 lines, 479 tests |
+| Verification script | 129 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (440 tests, 115 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (479 tests, 129 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

@@ -80,6 +80,12 @@ import {
   downloadFile,
 } from "../src/engine/export.js";
 import { computeVerdict } from "../src/engine/verdict.js";
+import {
+  lpiTradeoffSweep,
+  encodeScenario,
+  decodeScenario,
+  LPI_SWEEP_VALUES,
+} from "../src/engine/scenario.js";
 
 // ---------------------------------------------------------------------------
 // Application state
@@ -192,10 +198,13 @@ function initPresets() {
   });
 }
 
-async function loadPreset(id) {
+async function loadPreset(id, skipWorkbenchReset = false) {
   state.activePreset = id;
-  // Reset workbench overrides when switching presets.
-  state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null };
+  // Reset workbench overrides when switching presets, unless we are
+  // restoring a shared scenario link (skipWorkbenchReset = true).
+  if (!skipWorkbenchReset) {
+    state.workbench = { volumeScale: 1.0, cruiseSpeedMph: null, spacingScale: 1.0, lpiSec: null };
+  }
   document.querySelectorAll(".preset-btn").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-preset") === id);
   });
@@ -405,6 +414,185 @@ function renderAll() {
   renderGreenwave();
   renderMicrosim();
   renderSafety();
+  renderPrintAudit();
+}
+
+// --- Print Municipal Audit Sheet ---
+
+function renderPrintAudit() {
+  const container = document.getElementById("print-audit-content");
+  if (!container || !state.analysis) return;
+
+  const a = state.analysis;
+  const tp = a.timingPlan;
+  const gw = a.greenwave;
+  const sim = a.microsim;
+  const safety = a.safety;
+  const modified = a.modifiedPreset || getPreset(state.activePreset);
+
+  const fmtDelay = (v) => (v === Infinity ? "unbounded" : Number(v).toFixed(1));
+  const fmtNum = (v, d = 1) => (v === Infinity ? "unbounded" : Number(v).toFixed(d));
+
+  // Timing plan rows
+  const timingRows = tp.phases
+    .map(
+      (p) => `<tr>
+        <td>${escapeHtml(p.name)}</td>
+        <td>${p.q}</td>
+        <td>${p.s}</td>
+        <td>${Number(p.g).toFixed(1)}</td>
+        <td>${Number(p.capacity).toFixed(0)}</td>
+        <td>${p.X === Infinity ? "unbounded" : Number(p.X).toFixed(3)}</td>
+        <td>${fmtDelay(p.delay)}</td>
+        <td>${p.los}</td>
+      </tr>`
+    )
+    .join("");
+
+  // LPI sweep rows for print
+  const sweep = lpiTradeoffSweep(modified.safety, modified.webster);
+  const activeLpi = state.workbench.lpiSec != null ? state.workbench.lpiSec : modified.safety.lpiSec;
+  const sweepRows = sweep
+    .map((d) => {
+      const isActive = d.lpiSec === activeLpi ? " (active)" : "";
+      const delayStr = d.totalDelaySecPerVeh === Infinity ? "unbounded" : d.totalDelaySecPerVeh.toFixed(1);
+      return `<tr>
+        <td>${d.lpiSec}s${isActive}</td>
+        <td>${d.conflictsPerHr.toFixed(2)}</td>
+        <td>${d.safetyScore.toFixed(1)}</td>
+        <td>${d.conflictReductionPct.toFixed(0)}%</td>
+        <td>+${d.addedDelaySecPerVeh.toFixed(2)}</td>
+        <td>${delayStr}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const recsHtml = safety.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
+
+  container.innerHTML = `
+    <div class="print-meta">
+      Preset: <strong>${escapeHtml(a.preset.name)}</strong> &nbsp;|&nbsp;
+      Generated: ${new Date().toISOString().slice(0, 10)} &nbsp;|&nbsp;
+      SignalFlow v6 deterministic engineering workbench
+    </div>
+
+    <h2>1. Signal Timing Plan (Webster Method)</h2>
+    <div class="print-summary">
+      Cycle Length: <strong>${Number(tp.cycleLength).toFixed(1)}s</strong> &nbsp;|&nbsp;
+      Effective Green: <strong>${Number(tp.effectiveGreen).toFixed(1)}s</strong> &nbsp;|&nbsp;
+      Sum of Flow Ratios Y: <strong>${tp.Y}</strong> &nbsp;|&nbsp;
+      Intersection LOS: <strong>${tp.intersectionLos}</strong>
+      (${fmtDelay(tp.intersectionDelay)}s avg delay)
+      ${tp.oversaturated ? " &nbsp;<strong>WARNING: Oversaturated (Y &gt;= 1)</strong>" : ""}
+    </div>
+    <table>
+      <thead>
+        <tr><th>Phase</th><th>Flow (veh/hr)</th><th>Sat Flow</th><th>Green (s)</th><th>Capacity</th><th>X</th><th>Delay (s/veh)</th><th>LOS</th></tr>
+      </thead>
+      <tbody>${timingRows}</tbody>
+    </table>
+
+    <h2>2. Green-Wave Progression</h2>
+    <div class="print-summary">
+      Corridor: ${gw.corridor.numIntersections} intersections, ${gw.corridor.totalLength} m, ${(gw.corridor.cruiseSpeed * 2.23694).toFixed(1)} mph &nbsp;|&nbsp;
+      Bandwidth: ${gw.before.bandwidth}s before -&gt; <strong>${gw.optimized.bandwidth}s after</strong> &nbsp;|&nbsp;
+      Efficiency: ${(gw.optimized.efficiency * 100).toFixed(1)}%
+    </div>
+
+    <h2>3. Corridor Microsimulation (deterministic, seeded)</h2>
+    <div class="print-summary">
+      Avg Speed: ${sim.before.avgSpeedKmh} -&gt; <strong>${sim.after.avgSpeedKmh} km/h</strong> &nbsp;|&nbsp;
+      Throughput: ${sim.before.throughputVehHr} -&gt; <strong>${sim.after.throughputVehHr} veh/hr</strong> &nbsp;|&nbsp;
+      Total Stops: ${sim.before.totalStops} -&gt; <strong>${sim.after.totalStops}</strong> &nbsp;|&nbsp;
+      CO2: ${sim.before.totalCO2Grams} -&gt; <strong>${sim.after.totalCO2Grams} g</strong>
+    </div>
+
+    <h2>4. Pedestrian Safety Audit (MUTCD)</h2>
+    <div class="print-summary">
+      Safety Score: <strong>${safety.safetyScore}/100</strong> (${safety.overallRating}) &nbsp;|&nbsp;
+      MUTCD Compliant: <strong>${safety.mutcd.compliant ? "Yes" : "No"}</strong> &nbsp;|&nbsp;
+      LPI: <strong>${safety.lpi.lpiSec}s</strong> &nbsp;|&nbsp;
+      Conflict Reduction: <strong>${safety.lpi.conflictReductionPct}%</strong> &nbsp;|&nbsp;
+      Required FDW: ${safety.mutcd.requiredFdw}s (provided: ${safety.mutcd.providedFdw}s)
+    </div>
+
+    <h2>5. LPI Safety vs Delay Trade-Off Sweep</h2>
+    <table>
+      <thead>
+        <tr><th>LPI (s)</th><th>Conflicts/hr</th><th>Safety Score</th><th>Reduction</th><th>Added Delay</th><th>Total Delay</th></tr>
+      </thead>
+      <tbody>${sweepRows}</tbody>
+    </table>
+
+    <h2>6. Recommendations</h2>
+    <ul>${recsHtml}</ul>
+  `;
+}
+
+// --- Copy Shareable Scenario Link ---
+
+function initCopyLink() {
+  const btn = document.getElementById("copy-link-btn");
+  if (!btn) return;
+
+  btn.addEventListener("click", async () => {
+    const wb = state.workbench;
+    const hash = encodeScenario({
+      presetId: state.activePreset,
+      volumeScale: wb.volumeScale !== 1.0 ? wb.volumeScale : null,
+      cruiseSpeedMph: wb.cruiseSpeedMph,
+      spacingScale: wb.spacingScale !== 1.0 ? wb.spacingScale : null,
+      lpiSec: wb.lpiSec,
+    });
+
+    const url = location.origin + location.pathname + hash;
+
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = "Copied!";
+      btn.classList.add("btn-copied");
+      setTimeout(() => {
+        btn.textContent = "Copy Link";
+        btn.classList.remove("btn-copied");
+      }, 2000);
+    } catch {
+      // Clipboard API unavailable (e.g. non-secure context): fall back to
+      // showing the URL in the button title so the user can copy manually.
+      btn.title = url;
+      btn.textContent = "Copy failed";
+      setTimeout(() => {
+        btn.textContent = "Copy Link";
+      }, 2000);
+    }
+  });
+}
+
+/**
+ * Restore scenario state from the URL hash on boot.
+ * Gracefully ignores malformed hashes with zero console errors.
+ * Returns true if a valid scenario was restored.
+ */
+function restoreScenarioFromHash() {
+  let decoded = null;
+  try {
+    decoded = decodeScenario(location.hash);
+  } catch {
+    return false;
+  }
+  if (!decoded) return false;
+
+  // Validate preset exists before applying.
+  const preset = getPreset(decoded.presetId);
+  if (!preset) return false;
+
+  state.activePreset = decoded.presetId;
+  state.workbench = {
+    volumeScale: decoded.volumeScale != null ? decoded.volumeScale : 1.0,
+    cruiseSpeedMph: decoded.cruiseSpeedMph,
+    spacingScale: decoded.spacingScale != null ? decoded.spacingScale : 1.0,
+    lpiSec: decoded.lpiSec,
+  };
+  return true;
 }
 
 function renderVerdictStrip() {
@@ -974,6 +1162,148 @@ function renderSafety() {
   // Recommendations
   const recList = document.getElementById("safety-recommendations");
   recList.innerHTML = safety.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
+
+  // LPI Trade-Off Sweep
+  renderLpiSweep();
+}
+
+// --- LPI Trade-Off Sweep ---
+
+function renderLpiSweep() {
+  if (!state.analysis) return;
+  const modified = state.analysis.modifiedPreset || getPreset(state.activePreset);
+  if (!modified) return;
+
+  const sweep = lpiTradeoffSweep(modified.safety, modified.webster);
+  const activeLpi = state.workbench.lpiSec != null
+    ? state.workbench.lpiSec
+    : modified.safety.lpiSec;
+
+  renderLpiSweepChart(sweep, activeLpi);
+  renderLpiSweepTable(sweep, activeLpi);
+}
+
+function renderLpiSweepChart(sweep, activeLpi) {
+  const container = document.getElementById("lpi-sweep-chart");
+  if (!container) return;
+
+  const W = 900;
+  const H = 280;
+  const margin = { top: 30, right: 60, bottom: 50, left: 60 };
+  const plotW = W - margin.left - margin.right;
+  const plotH = H - margin.top - margin.bottom;
+
+  // X scale: LPI values 0-8
+  const xMin = 0;
+  const xMax = 8;
+  const xScale = (lpi) => margin.left + ((lpi - xMin) / (xMax - xMin)) * plotW;
+
+  // Y scale for conflicts (left axis): 0 to max conflicts
+  const maxConflicts = Math.max(...sweep.map((d) => d.baseConflictsPerHr), 1);
+  const yConfScale = (v) => margin.top + plotH - (v / maxConflicts) * plotH;
+
+  // Y scale for delay (right axis): 0 to max total delay
+  const finiteDelays = sweep.map((d) => (d.totalDelaySecPerVeh === Infinity ? 0 : d.totalDelaySecPerVeh));
+  const maxDelay = Math.max(...finiteDelays, 1);
+  const yDelayScale = (v) => margin.top + plotH - (v / maxDelay) * plotH;
+
+  const parts = [];
+  parts.push(`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="LPI safety vs delay trade-off sweep chart">`);
+
+  // Background
+  parts.push(`<rect x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="var(--surface-2)" stroke="var(--border)"/>`);
+
+  // Grid lines and left axis (conflicts)
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxConflicts / 4) * i;
+    const y = yConfScale(val);
+    parts.push(`<line x1="${margin.left}" y1="${y}" x2="${margin.left + plotW}" y2="${y}" stroke="var(--border)" stroke-width="0.5" opacity="0.5"/>`);
+    parts.push(`<text x="${margin.left - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="var(--text-secondary)">${val.toFixed(1)}</text>`);
+  }
+
+  // Right axis (delay)
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxDelay / 4) * i;
+    const y = yDelayScale(val);
+    parts.push(`<text x="${margin.left + plotW + 8}" y="${y + 4}" text-anchor="start" font-size="10" fill="var(--text-secondary)">${val.toFixed(0)}s</text>`);
+  }
+
+  // X axis labels
+  for (const lpi of LPI_SWEEP_VALUES) {
+    const x = xScale(lpi);
+    parts.push(`<text x="${x}" y="${margin.top + plotH + 20}" text-anchor="middle" font-size="11" fill="var(--text-secondary)">${lpi}s</text>`);
+  }
+
+  // Conflicts line (left axis, blue)
+  const conflictPoints = sweep.map((d) => `${xScale(d.lpiSec).toFixed(1)},${yConfScale(d.conflictsPerHr).toFixed(1)}`);
+  parts.push(`<polyline points="${conflictPoints.join(" ")}" fill="none" stroke="var(--chart-bar-1)" stroke-width="2.5"/>`);
+
+  // Conflict data points
+  for (const d of sweep) {
+    const cx = xScale(d.lpiSec);
+    const cy = yConfScale(d.conflictsPerHr);
+    const isActive = d.lpiSec === activeLpi;
+    const r = isActive ? 7 : 5;
+    parts.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--chart-bar-1)" stroke="${isActive ? "var(--accent)" : "var(--surface)"}" stroke-width="${isActive ? 3 : 2}"/>`);
+    if (isActive) {
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${r + 4}" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.5"/>`);
+    }
+  }
+
+  // Delay line (right axis, orange/amber)
+  const delayPoints = sweep.map((d) => {
+    const val = d.totalDelaySecPerVeh === Infinity ? maxDelay : d.totalDelaySecPerVeh;
+    return `${xScale(d.lpiSec).toFixed(1)},${yDelayScale(val).toFixed(1)}`;
+  });
+  parts.push(`<polyline points="${delayPoints.join(" ")}" fill="none" stroke="var(--yellow)" stroke-width="2" stroke-dasharray="6,3"/>`);
+
+  // Delay data points
+  for (const d of sweep) {
+    const val = d.totalDelaySecPerVeh === Infinity ? maxDelay : d.totalDelaySecPerVeh;
+    const cx = xScale(d.lpiSec);
+    const cy = yDelayScale(val);
+    const isActive = d.lpiSec === activeLpi;
+    parts.push(`<rect x="${cx - 4}" y="${cy - 4}" width="8" height="8" fill="var(--yellow)" stroke="${isActive ? "var(--accent)" : "var(--surface)"}" stroke-width="${isActive ? 2.5 : 1.5}"/>`);
+  }
+
+  // Axis labels
+  parts.push(`<text x="${margin.left + plotW / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--text)">LPI Duration (s)</text>`);
+  parts.push(`<text x="14" y="${margin.top + plotH / 2}" text-anchor="middle" font-size="11" fill="var(--chart-bar-1)" transform="rotate(-90 14 ${margin.top + plotH / 2})">Conflicts/hr</text>`);
+  parts.push(`<text x="${W - 10}" y="${margin.top + plotH / 2}" text-anchor="middle" font-size="11" fill="var(--yellow)" transform="rotate(90 ${W - 10} ${margin.top + plotH / 2})">Delay (s/veh)</text>`);
+
+  parts.push("</svg>");
+
+  // Legend
+  const legend = `
+    <div class="legend" style="margin-top:8px">
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--chart-bar-1);height:3px"></span>Conflicts/hr (left)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--yellow);height:3px"></span>Delay s/veh (right)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--accent);height:12px;width:12px;border-radius:50%"></span>Active LPI</span>
+    </div>`;
+
+  container.innerHTML = parts.join("") + legend;
+}
+
+function renderLpiSweepTable(sweep, activeLpi) {
+  const tbody = document.querySelector("#lpi-sweep-table tbody");
+  if (!tbody) return;
+
+  tbody.innerHTML = sweep
+    .map((d) => {
+      const isActive = d.lpiSec === activeLpi;
+      const rowClass = isActive ? ' class="lpi-sweep-active-row"' : "";
+      const delayStr = d.totalDelaySecPerVeh === Infinity ? "unbounded" : d.totalDelaySecPerVeh.toFixed(1);
+      const addedStr = d.addedDelaySecPerVeh === 0 ? "0.00" : `+${d.addedDelaySecPerVeh.toFixed(2)}`;
+      return `<tr${rowClass}>
+        <td>${d.lpiSec}s${isActive ? " (active)" : ""}</td>
+        <td>${d.conflictsPerHr.toFixed(2)}</td>
+        <td>${d.safetyScore.toFixed(1)}</td>
+        <td>${d.conflictReductionPct.toFixed(0)}%</td>
+        <td>${addedStr}</td>
+        <td>${delayStr}</td>
+      </tr>`;
+    })
+    .join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -1140,6 +1470,7 @@ async function init() {
   initExportButtons();
   initDemo();
   initSimControls();
+  initCopyLink();
   document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
 
   // Register service worker for offline-first caching.
@@ -1149,7 +1480,10 @@ async function init() {
     });
   }
 
-  await loadPreset(state.activePreset);
+  // Restore scenario from URL hash if present (graceful on malformed input).
+  const restored = restoreScenarioFromHash();
+
+  await loadPreset(state.activePreset, restored);
 }
 
 init();

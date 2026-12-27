@@ -15,8 +15,8 @@ import { PRESETS } from "./presets.js";
  * Zero external dependencies, zero randomness, zero DOM access.
  */
 
-// LPI sweep values shown in the trade-off frontier chart.
-export const LPI_SWEEP_VALUES = [0, 2, 4, 6, 8];
+// LPI sweep values shown in the trade-off frontier chart (bounded by LPI_MAX = 7s).
+export const LPI_SWEEP_VALUES = [0, 2, 4, 6, 7];
 
 // Workbench control bounds (must match index.html slider min/max).
 export const VOLUME_MIN = 50;

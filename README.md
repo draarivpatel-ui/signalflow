@@ -22,7 +22,7 @@ SignalFlow is a zero-dependency, offline-first traffic engineering workbench tha
 
 4. **School-Zone Pedestrian Safety**: MUTCD pedestrian clearance time (`FDW = W / 1.0668 m/s`, exact 3.5 ft/s), Leading Pedestrian Interval (LPI 3-7 s) conflict reduction scoring with monotonic turning-volume response, turning-vehicle conflict exposure, and school drop-off/pickup peak queue containment analysis.
 
-5. **LPI Safety vs Delay Trade-Off Sweep** (new in v6): An interactive SVG chart and accessible table sweeping LPI values (0s, 2s, 4s, 6s, 8s) on the active preset, showing how each extra second of Leading Pedestrian Interval cuts pedestrian-vehicle conflicts, shifts the safety score, and adds vehicle delay. The active LPI point is highlighted.
+5. **LPI Safety vs Delay Trade-Off Sweep** (new in v6): An interactive SVG chart and accessible table sweeping LPI values (0s, 2s, 4s, 6s, 7s) on the active preset, showing how each extra second of Leading Pedestrian Interval cuts pedestrian-vehicle conflicts, shifts the safety score, and adds vehicle delay. The active LPI point is highlighted.
 
 6. **Shareable Scenario Links** (new in v6): A "Copy Link" button encodes the active preset and workbench overrides into a compact, validated URL hash (`#scenario=...`). Opening the link restores the exact scenario. Malformed hashes are handled gracefully with zero console errors.
 

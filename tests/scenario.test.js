@@ -20,8 +20,9 @@ import { LPI_MAX } from "../src/engine/safety.js";
 // Constants
 // ---------------------------------------------------------------------------
 
-test("LPI_SWEEP_VALUES is [0, 2, 4, 6, 8]", () => {
-  assert.deepEqual(LPI_SWEEP_VALUES, [0, 2, 4, 6, 8]);
+test("LPI_SWEEP_VALUES is [0, 2, 4, 6, 7] and bounded by LPI_MAX", () => {
+  assert.deepEqual(LPI_SWEEP_VALUES, [0, 2, 4, 6, 7]);
+  assert.equal(LPI_SWEEP_VALUES[LPI_SWEEP_VALUES.length - 1], LPI_MAX);
 });
 
 test("workbench bounds match index.html slider ranges", () => {
@@ -44,7 +45,7 @@ test("lpiDelayImpact: zero LPI gives zero added delay", () => {
 
 test("lpiDelayImpact: positive LPI adds non-negative delay", () => {
   const preset = getPreset("downtown-greenwave");
-  for (const lpi of [2, 4, 6, 8]) {
+  for (const lpi of [2, 4, 6, 7]) {
     const d = lpiDelayImpact(preset.webster, lpi);
     assert.ok(d >= 0, `LPI=${lpi} gave negative delay ${d}`);
   }
@@ -53,7 +54,7 @@ test("lpiDelayImpact: positive LPI adds non-negative delay", () => {
 test("lpiDelayImpact: delay is monotonically non-decreasing in LPI", () => {
   const preset = getPreset("downtown-greenwave");
   let prev = -1;
-  for (const lpi of [0, 2, 4, 6, 8]) {
+  for (const lpi of [0, 2, 4, 6, 7]) {
     const d = lpiDelayImpact(preset.webster, lpi);
     assert.ok(d >= prev, `LPI=${lpi} delay ${d} < previous ${prev}`);
     prev = d;

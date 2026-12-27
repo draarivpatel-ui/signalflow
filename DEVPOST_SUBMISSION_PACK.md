@@ -57,7 +57,7 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 
 ### LPI Safety vs Delay Trade-Off Sweep (new in v6)
 
-An interactive SVG chart and accessible table on the School-Zone Safety tab sweeps LPI values (0s, 2s, 4s, 6s, 8s) on the active preset. A city engineer sees in 3 seconds how each extra second of Leading Pedestrian Interval cuts pedestrian-vehicle conflicts (`conflictsPerHr`), shifts the composite safety score, and adds vehicle delay via reduced effective green on the critical phase. The active LPI point is highlighted with a ring marker. All values are computed by the existing deterministic engine.
+An interactive SVG chart and accessible table on the School-Zone Safety tab sweeps LPI values (0s, 2s, 4s, 6s, 7s) on the active preset. A city engineer sees in 3 seconds how each extra second of Leading Pedestrian Interval cuts pedestrian-vehicle conflicts (`conflictsPerHr`), shifts the composite safety score, and adds vehicle delay via reduced effective green on the critical phase. The active LPI point is highlighted with a ring marker. All values are computed by the existing deterministic engine.
 
 ### Shareable Scenario Links (new in v6)
 

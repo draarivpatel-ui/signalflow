@@ -13,6 +13,7 @@
   --accent-hover: #1d4ed8;
   --accent-contrast: #ffffff;
   --green: #1c7a42;
+  --green-contrast: #ffffff;
   --yellow: #92400e;
   --red: #b91c1c;
   --los-a: #d4edda;
@@ -41,6 +42,7 @@
   --accent-hover: #93c5fd;
   --accent-contrast: #0f172a;
   --green: #4ade80;
+  --green-contrast: #0f172a;
   --yellow: #fbbf24;
   --red: #fca5a5;
   --los-a: #14532d;
@@ -512,7 +514,7 @@ tbody tr:hover { background: var(--surface-2); }
 /* Copy link button feedback */
 .btn-copied {
   background: var(--green) !important;
-  color: #ffffff !important;
+  color: var(--green-contrast) !important;
   border-color: var(--green) !important;
 }
 

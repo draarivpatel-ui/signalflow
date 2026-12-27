@@ -84,6 +84,8 @@ body {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow);
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
 
 .header-left { display: flex; align-items: center; gap: 12px; }
@@ -518,6 +520,51 @@ tbody tr:hover { background: var(--surface-2); }
   border-color: var(--green) !important;
 }
 
+/* Cycle-Length Sensitivity Curve (v7).
+   All chart text uses --text or --text-secondary on --surface / --surface-2
+   (>= 4.5:1 in both themes). Curve strokes and markers use
+   --chart-bar-1 / --yellow / --green / --accent (>= 3:1 graphics in both
+   themes). No hardcoded hex colors in the renderer. */
+.cycle-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.cycle-preview-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cycle-preview input[type="range"] {
+  width: 180px;
+  accent-color: var(--accent);
+}
+.cycle-preview-readout {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.cycle-takeaway {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.sweep-active-row {
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.sweep-active-row td:first-child {
+  border-left: 3px solid var(--accent);
+}
+
 /* Print-only municipal audit sheet: hidden on screen, visible in print */
 .print-audit { display: none; }
 
@@ -535,6 +582,8 @@ tbody tr:hover { background: var(--surface-2); }
   .demo-overlay,
   .export-row,
   .sim-controls,
+  .cycle-preview,
+  .cycle-sweep-card,
   #copy-link-btn {
     display: none !important;
   }
@@ -697,5 +746,10 @@ tbody tr:hover { background: var(--surface-2); }
   .demo-box .demo-actions .btn {
     min-height: 44px;
     padding: 10px 16px;
+  }
+  .cycle-preview input[type="range"] {
+    width: 100%;
+    height: 44px;
+    cursor: pointer;
   }
 }

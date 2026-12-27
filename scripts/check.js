@@ -219,6 +219,9 @@ for (const f of runtimeFiles) {
     src = src.replace(/xmlns(:\w+)?="[^"]*"/g, "");
     // Allow SVG namespace in generated HTML strings
     src = src.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "");
+    // Allow the SVG namespace identifier passed to createElementNS in JS
+    // (a namespace string is an identifier, not a fetched resource)
+    src = src.replace(/["']http:\/\/www\.w3\.org\/2000\/svg["']/g, "");
     for (const { pattern, name } of urlPatterns) {
       const matches = src.match(pattern);
       assert(!matches, `found ${matches ? matches.length : 0}x '${name}' in ${rel}`);

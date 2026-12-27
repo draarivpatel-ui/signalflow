@@ -258,10 +258,14 @@ test("no external URLs in styles.css", () => {
 
 test("no external URLs in js/app.js", () => {
   const src = readFileSync(join(rootDir, "js", "app.js"), "utf-8");
-  assert.ok(!src.includes("http://"), "app.js contains http://");
-  assert.ok(!src.includes("https://"), "app.js contains https://");
-  assert.ok(!src.includes("fetch("), "app.js contains fetch(");
-  assert.ok(!src.includes("XMLHttpRequest"), "app.js contains XMLHttpRequest");
+  // Allow the SVG namespace identifier passed to createElementNS (a
+  // namespace string is an identifier, not a fetched resource), mirroring
+  // the allowlist in scripts/check.js.
+  const cleaned = src.replace(/["']http:\/\/www\.w3\.org\/2000\/svg["']/g, "");
+  assert.ok(!cleaned.includes("http://"), "app.js contains http://");
+  assert.ok(!cleaned.includes("https://"), "app.js contains https://");
+  assert.ok(!cleaned.includes("fetch("), "app.js contains fetch(");
+  assert.ok(!cleaned.includes("XMLHttpRequest"), "app.js contains XMLHttpRequest");
 });
 
 test("no external URLs in engine modules", () => {

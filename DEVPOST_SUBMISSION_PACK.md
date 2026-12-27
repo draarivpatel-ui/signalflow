@@ -59,6 +59,10 @@ A control bar above the analysis tabs lets users dynamically adjust volume scali
 
 An interactive SVG chart and accessible table on the School-Zone Safety tab sweeps LPI values (0s, 2s, 4s, 6s, 7s) on the active preset. A city engineer sees in 3 seconds how each extra second of Leading Pedestrian Interval cuts pedestrian-vehicle conflicts (`conflictsPerHr`), shifts the composite safety score, and adds vehicle delay via reduced effective green on the critical phase. The active LPI point is highlighted with a ring marker. All values are computed by the existing deterministic engine.
 
+### Cycle-Length Sensitivity Curve (new in v7)
+
+An interactive pure-SVG delay U-curve on the Webster Timing tab. Candidate corridor cycle lengths (35s to 120s in 5s steps, plus the exact Webster optimal cycle length `C_opt` and the current active cycle) are each run through the same deterministic Webster + HCM delay engine, plotting uniform delay d1 (rising), overflow delay d2 (falling), and total average delay (the classic U-shape). Crisp markers highlight `C_opt` (minimum delay) and the active cycle length, a scrubber previews the delay breakdown at any cycle length, and a plain-English takeaway explains why too-short cycles blow up overflow delay while too-long cycles inflate red-light wait and pedestrian wait. Rendered with pure `createElement`/`createElementNS`/`textContent` (zero raw HTML injection), theme-safe WCAG AA >= 4.5:1 SVG labels in both light and dark themes, and included as a condensed section in the 1-page print municipal audit sheet. Oversaturated corridors (Rush Hour preset) are handled honestly: no NaN, overflow-dominated LOS F delay at every candidate, and a takeaway that states retiming cannot fix oversaturation.
+
 ### Shareable Scenario Links (new in v6)
 
 A "Copy Link" button encodes the active preset and workbench overrides into a compact URL hash (`#scenario=<preset>-<vol>-<speed>-<spacing>-<lpi>`). The codec uses a strict whitelist for preset IDs and numeric clamping for all fields. Malformed hashes are handled gracefully on boot with zero console errors. Zero backend required.
@@ -73,7 +77,7 @@ Ink-friendly `@media print` styling hides all interactive chrome and produces a 
 - **Deterministic simulation**: Seeded PRNG with separate arrival/dawdling streams ensures reproducible results and fair before/after comparison. Same inputs always produce same outputs, critical for engineering analysis.
 - **Offline-first**: Works without network connectivity. Ideal for field work and areas with poor connectivity.
 - **Import verification**: Automated check ensures every named ES module import resolves to a real export, preventing runtime errors.
-- **479 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, saturation-flow dependence of the queue model, LPI sweep monotonicity, scenario hash round-trip and clamping, and regression tests proving optimized timing improves speed and reduces stops across all 4 presets.
+- **523 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, saturation-flow dependence of the queue model, LPI sweep monotonicity, cycle-length sweep U-curve behavior (minimum near C_opt, d1/d2 trade-off, oversaturated handling without NaN), safe pure-DOM SVG rendering, scenario hash round-trip and clamping, and regression tests proving optimized timing improves speed and reduces stops across all 4 presets.
 - **Unified cycle length**: One shared cycle per preset across Webster, green-wave, and microsim modules, eliminating contradictory timing assumptions.
 
 ## Measured Results (v6, exact deterministic outputs)
@@ -111,11 +115,11 @@ Optimization improves speed, stops, throughput, and CO2/km across all 4 presets.
 |--------|-------|
 | Runtime dependencies | 0 |
 | External URLs | 0 |
-| Test count | 479 (all passing) |
-| Verification checks | 129 (all passing) |
-| Engine modules | 9 files, ~2,585 lines |
-| Application code | ~1,450 lines |
-| Test code | ~4,950 lines |
+| Test count | 523 (all passing) |
+| Verification checks | 141 (all passing) |
+| Engine modules | 10 files, 2,774 lines |
+| Application code | 1,941 lines |
+| Test code | 5,273 lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
 | Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker, Clipboard |
@@ -128,7 +132,7 @@ The app uses ES modules, which browsers block on `file://` URLs. Serve the direc
 2. Open http://localhost:8000 (or the URL printed by the server).
 3. Select a preset scenario from the top bar.
 4. Adjust workbench controls (volume, speed, spacing, LPI) to explore scenarios.
-5. Navigate between the four analysis tabs.
+5. Navigate between the four analysis tabs; on the Webster Timing & LOS tab, explore the Cycle-Length Sensitivity Curve (new in v7) and scrub the preview slider to see the d1/d2 trade-off at any cycle length.
 6. On the School-Zone Safety tab, view the LPI Safety vs Delay Trade-Off Sweep chart and table.
 7. Click "Copy Link" to copy a shareable scenario URL, then open it to restore the exact configuration.
 8. Print the page for a clean 1-page municipal audit brief.
@@ -140,13 +144,13 @@ The live version is at https://aariv.xyz/signalflow/.
 ## Verification Commands
 
 ```
-npm test        # Run 479 deterministic unit tests
-npm run check   # Run 129 verification checks
+npm test        # Run 523 deterministic unit tests
+npm run check   # Run 141 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (479 tests) and verification script (129 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (523 tests) and verification script (141 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

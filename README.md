@@ -28,6 +28,8 @@ SignalFlow is a zero-dependency, offline-first traffic engineering workbench tha
 
 7. **Print Municipal Audit Sheet** (new in v6): Ink-friendly `@media print` styling produces a clean 1-page corridor timing and pedestrian safety audit brief for municipal records.
 
+8. **Cycle-Length Sensitivity Curve** (new in v7): An interactive pure-SVG delay U-curve on the Webster tab. Every candidate cycle length (35s to 120s in 5s steps, plus the exact Webster optimum `C_opt` and the current active cycle) is run through the same deterministic HCM delay engine, plotting uniform delay (d1), overflow delay (d2), and total average delay with crisp markers for `C_opt` (minimum delay) and the active cycle, a scrubber that previews the delay breakdown at any cycle length, and a plain-English takeaway explaining why too-short cycles blow up overflow delay while too-long cycles inflate red-light wait and pedestrian wait. Rendered with pure `createElement`/`createElementNS`/`textContent` (zero raw HTML injection), theme-safe WCAG AA >= 4.5:1 SVG labels in both themes, and included as a condensed section in the print audit sheet. Oversaturated corridors are handled honestly with no NaN and an explicit retiming-cannot-fix-it takeaway.
+
 An interactive workbench bar lets you scale volumes, adjust cruise speed and signal spacing, and toggle LPI seconds. All modules re-run dynamically.
 
 ## Quick Start
@@ -47,10 +49,10 @@ Then open http://localhost:8000 (or the URL printed by `npx serve`).
 The live version is at https://aariv.xyz/signalflow/.
 
 ```
-# Run the test suite (479 tests)
+# Run the test suite (523 tests)
 npm test
 
-# Run the verification script (129 checks)
+# Run the verification script (141 checks)
 npm run check
 ```
 
@@ -76,6 +78,7 @@ signalflow-urbanforge/
       export.js           CSV/JSON/HTML export
       verdict.js          Corridor verdict strip formatter (pure)
       scenario.js         LPI trade-off sweep + shareable scenario hash codec
+      cyclesweep.js       Cycle-length sensitivity sweep (Webster delay U-curve)
   tests/
     rng.test.js           PRNG determinism tests
     webster.test.js       Webster formula and LOS boundary tests
@@ -87,6 +90,7 @@ signalflow-urbanforge/
     verdict.test.js       Verdict strip formatter tests
     a11y-polish.test.js   WCAG contrast, favicon, cache, overlay regression tests
     scenario.test.js      LPI sweep determinism, hash round-trip, clamping tests
+    cyclesweep.test.js    Cycle sweep U-curve, SW v8 scope, DOM safety, contrast tests
   scripts/
     check.js              Verification script (syntax, imports, URLs, etc.)
   package.json
@@ -167,8 +171,8 @@ Three metrics worsen after optimization, and the UI shows them transparently:
 ## Verification
 
 ```
-npm test        # 479 deterministic unit tests via node --test
-npm run check   # 129 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm test        # 523 deterministic unit tests via node --test
+npm run check   # 141 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -185,16 +189,16 @@ The check script verifies:
 
 | Metric | Value |
 |--------|-------|
-| Engine modules | 9 files, ~2,585 lines |
-| Application (js/app.js) | ~1,450 lines |
-| Test suite | 10 files, ~4,950 lines, 479 tests |
-| Verification script | 129 automated checks |
+| Engine modules | 10 files, 2,774 lines |
+| Application (js/app.js) | 1,941 lines |
+| Test suite | 11 files, 5,273 lines, 523 tests |
+| Verification script | 141 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (479 tests, 129 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (523 tests, 141 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

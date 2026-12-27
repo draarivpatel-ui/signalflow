@@ -86,6 +86,14 @@ import {
   decodeScenario,
   LPI_SWEEP_VALUES,
 } from "../src/engine/scenario.js";
+import {
+  cycleLengthSweep,
+  cycleSweepContext,
+  cycleSweepPointAt,
+  cycleSweepTakeaway,
+  CYCLE_SWEEP_MIN,
+  CYCLE_SWEEP_MAX,
+} from "../src/engine/cyclesweep.js";
 
 // ---------------------------------------------------------------------------
 // Application state
@@ -117,6 +125,7 @@ const state = {
     step: 0,
     steps: [],
   },
+  cyclePreview: null, // scrubbed cycle length (s) for the sensitivity curve, null = follow active cycle
 };
 
 // ---------------------------------------------------------------------------
@@ -200,6 +209,7 @@ function initPresets() {
 
 async function loadPreset(id, skipWorkbenchReset = false) {
   state.activePreset = id;
+  state.cyclePreview = null;
   // Reset workbench overrides when switching presets, unless we are
   // restoring a shared scenario link (skipWorkbenchReset = true).
   if (!skipWorkbenchReset) {
@@ -415,6 +425,7 @@ function renderAll() {
   renderMicrosim();
   renderSafety();
   renderPrintAudit();
+  renderCycleSweep();
 }
 
 // --- Print Municipal Audit Sheet ---
@@ -473,7 +484,7 @@ function renderPrintAudit() {
     <div class="print-meta">
       Preset: <strong>${escapeHtml(a.preset.name)}</strong> &nbsp;|&nbsp;
       Generated: ${new Date().toISOString().slice(0, 10)} &nbsp;|&nbsp;
-      SignalFlow v6 deterministic engineering workbench
+      SignalFlow v7 deterministic engineering workbench
     </div>
 
     <h2>1. Signal Timing Plan (Webster Method)</h2>
@@ -524,7 +535,7 @@ function renderPrintAudit() {
       <tbody>${sweepRows}</tbody>
     </table>
 
-    <h2>6. Recommendations</h2>
+    <h2 id="print-recs-heading">7. Recommendations</h2>
     <ul>${recsHtml}</ul>
   `;
 }
@@ -614,6 +625,7 @@ function renderActiveTab() {
   switch (state.activeTab) {
     case "webster":
       renderWebster();
+      renderCycleSweep();
       break;
     case "greenwave":
       renderGreenwave();
@@ -1268,7 +1280,7 @@ function renderLpiSweepChart(sweep, activeLpi) {
 
   // Axis labels
   parts.push(`<text x="${margin.left + plotW / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--text)">LPI Duration (s)</text>`);
-  parts.push(`<text x="14" y="${margin.top + plotH / 2}" text-anchor="middle" font-size="11" fill="var(--chart-bar-1)" transform="rotate(-90 14 ${margin.top + plotH / 2})">Conflicts/hr</text>`);
+  parts.push(`<text x="14" y="${margin.top + plotH / 2}" text-anchor="middle" font-size="11" fill="var(--text)" transform="rotate(-90 14 ${margin.top + plotH / 2})">Conflicts/hr</text>`);
   parts.push(`<text x="${W - 10}" y="${margin.top + plotH / 2}" text-anchor="middle" font-size="11" fill="var(--yellow)" transform="rotate(90 ${W - 10} ${margin.top + plotH / 2})">Delay (s/veh)</text>`);
 
   parts.push("</svg>");
@@ -1304,6 +1316,445 @@ function renderLpiSweepTable(sweep, activeLpi) {
       </tr>`;
     })
     .join("");
+}
+
+// ---------------------------------------------------------------------------
+// Cycle-Length Sensitivity Curve (v7)
+//
+// Rendered with pure createElement / createElementNS / textContent only:
+// zero raw HTML string injection anywhere in this section, zero hardcoded
+// hex colors (all paints reference theme CSS variables), zero unseeded
+// randomness.
+// ---------------------------------------------------------------------------
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  if (attrs) {
+    for (const k of Object.keys(attrs)) el.setAttribute(k, String(attrs[k]));
+  }
+  return el;
+}
+
+function svgText(x, y, str, attrs) {
+  const t = svgEl("text", { x, y, ...attrs });
+  t.textContent = str;
+  return t;
+}
+
+function fmtDelayValue(v) {
+  return v === Infinity ? "unbounded" : Number(v).toFixed(1);
+}
+
+/** Engine point for an arbitrary scrubbed cycle length, clamped to the sweep domain. */
+function cyclePreviewPoint(websterParams, C) {
+  const ctx = cycleSweepContext(websterParams);
+  const lo = ctx.candidates[0];
+  const hi = ctx.candidates[ctx.candidates.length - 1];
+  const clamped = Math.min(Math.max(C, lo), hi);
+  return cycleSweepPointAt(ctx, clamped);
+}
+
+function renderCycleSweep() {
+  if (!state.analysis) return;
+  const modified = state.analysis.modifiedPreset || getPreset(state.activePreset);
+  if (!modified) return;
+
+  const sweep = cycleLengthSweep(modified.webster);
+  const lo = sweep.points[0].cycleLength;
+  const hi = sweep.points[sweep.points.length - 1].cycleLength;
+  const scrubC =
+    state.cyclePreview != null
+      ? Math.min(Math.max(state.cyclePreview, lo), hi)
+      : Math.min(Math.max(sweep.activeCycleLength, lo), hi);
+  const previewPoint =
+    state.cyclePreview != null ? cyclePreviewPoint(modified.webster, scrubC) : null;
+
+  renderCycleSweepChart(sweep, previewPoint);
+  renderCycleSweepTable(sweep);
+  renderCycleSweepTakeaway(sweep);
+  renderCyclePreview(sweep, scrubC, modified.webster);
+  renderCycleSweepPrint(sweep);
+}
+
+function renderCycleSweepChart(sweep, previewPoint) {
+  const container = document.getElementById("cycle-sweep-chart");
+  if (!container) return;
+  container.replaceChildren();
+
+  const W = 900;
+  const H = 320;
+  const margin = { top: 24, right: 72, bottom: 52, left: 68 };
+  const plotW = W - margin.left - margin.right;
+  const plotH = H - margin.top - margin.bottom;
+
+  const pts = sweep.points;
+  const xMin = pts[0].cycleLength;
+  const xMax = pts[pts.length - 1].cycleLength;
+  const xSpan = xMax - xMin > 0 ? xMax - xMin : 1;
+  const xScale = (c) => margin.left + ((c - xMin) / xSpan) * plotW;
+
+  // Y domain from finite values only; unbounded points clamp to the top edge.
+  let yMax = 1;
+  for (const p of pts) {
+    for (const v of [p.d1, p.d2, p.totalDelay]) {
+      if (Number.isFinite(v) && v > yMax) yMax = v;
+    }
+  }
+  yMax = yMax * 1.08;
+  const clampY = (v) => (Number.isFinite(v) ? Math.min(v, yMax) : yMax);
+  const yScale = (v) => margin.top + plotH - (clampY(v) / yMax) * plotH;
+
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${W} ${H}`,
+    role: "img",
+    "aria-label": "Cycle-length sensitivity curve: average delay versus cycle length",
+    "data-chart": "cycle-sweep",
+  });
+
+  svg.appendChild(
+    svgEl("rect", {
+      x: margin.left,
+      y: margin.top,
+      width: plotW,
+      height: plotH,
+      fill: "var(--surface-2)",
+      stroke: "var(--border)",
+    })
+  );
+
+  // Y gridlines and tick labels
+  for (let i = 0; i <= 4; i++) {
+    const val = (yMax / 4) * i;
+    const y = yScale(val);
+    svg.appendChild(
+      svgEl("line", {
+        x1: margin.left,
+        y1: y,
+        x2: margin.left + plotW,
+        y2: y,
+        stroke: "var(--border)",
+        "stroke-width": 0.5,
+        opacity: 0.5,
+      })
+    );
+    svg.appendChild(
+      svgText(margin.left - 8, y + 4, val.toFixed(0), {
+        "text-anchor": "end",
+        "font-size": 10,
+        fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // X ticks: every 20s inside the domain plus both domain endpoints
+  const tickSet = new Set([xMin, xMax]);
+  for (let t = Math.ceil(xMin / 20) * 20; t <= xMax; t += 20) tickSet.add(t);
+  const ticks = [...tickSet].sort((a, b) => a - b);
+  for (const t of ticks) {
+    const x = xScale(t);
+    svg.appendChild(
+      svgEl("line", {
+        x1: x,
+        y1: margin.top,
+        x2: x,
+        y2: margin.top + plotH,
+        stroke: "var(--border)",
+        "stroke-width": 0.5,
+        opacity: 0.5,
+      })
+    );
+    svg.appendChild(
+      svgText(x, margin.top + plotH + 18, `${Number(t.toFixed(1))}s`, {
+        "text-anchor": "middle",
+        "font-size": 10,
+        fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // Axis titles
+  svg.appendChild(
+    svgText(margin.left + plotW / 2, H - 8, "Cycle length (s)", {
+      "text-anchor": "middle",
+      "font-size": 12,
+      fill: "var(--text)",
+    })
+  );
+  svg.appendChild(
+    svgText(16, margin.top + plotH / 2, "Average delay (s/veh)", {
+      "text-anchor": "middle",
+      "font-size": 12,
+      fill: "var(--text)",
+      transform: `rotate(-90 16 ${margin.top + plotH / 2})`,
+    })
+  );
+
+  // The three curves: d1 (rising), d2 (falling), total (U-shape)
+  const addCurve = (key, stroke, width, dash) => {
+    const pointsStr = pts
+      .map((p) => `${xScale(p.cycleLength).toFixed(1)},${yScale(p[key]).toFixed(1)}`)
+      .join(" ");
+    const pl = svgEl("polyline", {
+      points: pointsStr,
+      fill: "none",
+      stroke,
+      "stroke-width": width,
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round",
+    });
+    if (dash) pl.setAttribute("stroke-dasharray", dash);
+    svg.appendChild(pl);
+  };
+  addCurve("d1", "var(--chart-bar-1)", 2, null);
+  addCurve("d2", "var(--yellow)", 2, "6 3");
+  addCurve("totalDelay", "var(--text)", 2.5, null);
+
+  // Small dots on the total curve
+  for (const p of pts) {
+    svg.appendChild(
+      svgEl("circle", {
+        cx: xScale(p.cycleLength),
+        cy: yScale(p.totalDelay),
+        r: 3,
+        fill: "var(--text)",
+      })
+    );
+  }
+
+  // Webster optimum marker (diamond) with label
+  const opt = pts.find((p) => p.isOptimal);
+  if (opt) {
+    const cx = xScale(opt.cycleLength);
+    const cy = yScale(opt.totalDelay);
+    const g = svgEl("g", { "data-marker": "copt" });
+    g.appendChild(
+      svgEl("rect", {
+        x: cx - 6,
+        y: cy - 6,
+        width: 12,
+        height: 12,
+        transform: `rotate(45 ${cx} ${cy})`,
+        fill: "var(--green)",
+        stroke: "var(--surface)",
+        "stroke-width": 2,
+      })
+    );
+    g.appendChild(
+      svgText(cx, cy - 14, `C_opt ${Number(opt.cycleLength.toFixed(1))}s`, {
+        "text-anchor": "middle",
+        "font-size": 11,
+        "font-weight": 700,
+        fill: "var(--text)",
+      })
+    );
+    svg.appendChild(g);
+  }
+
+  // Active cycle marker (ring) with label
+  const act = pts.find((p) => p.isActive);
+  if (act) {
+    const cx = xScale(act.cycleLength);
+    const cy = yScale(act.totalDelay);
+    const g = svgEl("g", { "data-marker": "active" });
+    g.appendChild(
+      svgEl("circle", {
+        cx,
+        cy,
+        r: 8,
+        fill: "none",
+        stroke: "var(--accent)",
+        "stroke-width": 3,
+      })
+    );
+    const labelY = opt && act === opt ? cy + 26 : cy - 14;
+    g.appendChild(
+      svgText(cx, labelY, `Active ${Number(act.cycleLength.toFixed(1))}s`, {
+        "text-anchor": "middle",
+        "font-size": 11,
+        "font-weight": 700,
+        fill: "var(--text)",
+      })
+    );
+    svg.appendChild(g);
+  }
+
+  // Scrubbed preview guide (only after the user moves the slider)
+  if (previewPoint) {
+    const px = xScale(previewPoint.cycleLength);
+    const py = yScale(previewPoint.totalDelay);
+    const g = svgEl("g", { "data-marker": "preview" });
+    g.appendChild(
+      svgEl("line", {
+        x1: px,
+        y1: margin.top,
+        x2: px,
+        y2: margin.top + plotH,
+        stroke: "var(--accent)",
+        "stroke-width": 1.5,
+        "stroke-dasharray": "4 3",
+        opacity: 0.9,
+      })
+    );
+    g.appendChild(
+      svgEl("circle", {
+        cx: px,
+        cy: py,
+        r: 5,
+        fill: "var(--accent)",
+        stroke: "var(--surface)",
+        "stroke-width": 2,
+      })
+    );
+    svg.appendChild(g);
+  }
+
+  container.appendChild(svg);
+
+  // Legend (HTML, built with safe DOM calls)
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  const items = [
+    ["var(--chart-bar-1)", "Uniform delay d1"],
+    ["var(--yellow)", "Overflow delay d2"],
+    ["var(--text)", "Total average delay"],
+    ["var(--green)", "Webster optimum C_opt"],
+    ["var(--accent)", "Active cycle"],
+  ];
+  for (const [color, label] of items) {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    const swatch = document.createElement("span");
+    swatch.className = "legend-swatch";
+    swatch.style.background = color;
+    item.appendChild(swatch);
+    const text = document.createElement("span");
+    text.textContent = label;
+    item.appendChild(text);
+    legend.appendChild(item);
+  }
+  container.appendChild(legend);
+}
+
+function renderCycleSweepTable(sweep) {
+  const tbody = document.querySelector("#cycle-sweep-table tbody");
+  if (!tbody) return;
+  tbody.replaceChildren();
+
+  for (const p of sweep.points) {
+    const tr = document.createElement("tr");
+    if (p.isActive) tr.className = "sweep-active-row";
+    const marker =
+      p.isOptimal && p.isActive
+        ? "C_opt + Active"
+        : p.isOptimal
+          ? "C_opt"
+          : p.isActive
+            ? "Active"
+            : p === sweep.minPoint
+              ? "Sweep min"
+              : "";
+    const cells = [
+      Number(p.cycleLength.toFixed(1)),
+      fmtDelayValue(p.d1),
+      fmtDelayValue(p.d2),
+      fmtDelayValue(p.totalDelay),
+      p.los,
+      marker,
+    ];
+    for (const c of cells) {
+      const td = document.createElement("td");
+      td.textContent = String(c);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+function renderCycleSweepTakeaway(sweep) {
+  const el = document.getElementById("cycle-sweep-takeaway");
+  if (!el) return;
+  el.textContent = cycleSweepTakeaway(sweep);
+}
+
+function renderCyclePreview(sweep, scrubC, websterParams) {
+  const slider = document.getElementById("cycle-preview-slider");
+  const readout = document.getElementById("cycle-preview-readout");
+  if (!slider || !readout) return;
+
+  const lo = sweep.points[0].cycleLength;
+  const hi = sweep.points[sweep.points.length - 1].cycleLength;
+  slider.min = String(Math.floor(lo));
+  slider.max = String(Math.ceil(hi));
+  slider.value = String(Math.round(scrubC));
+
+  const pt = cyclePreviewPoint(websterParams, scrubC);
+  readout.textContent = `C = ${fmtDelayValue(pt.cycleLength)}s: d1 ${fmtDelayValue(pt.d1)} + d2 ${fmtDelayValue(pt.d2)} = ${fmtDelayValue(pt.totalDelay)} s/veh (LOS ${pt.los})`;
+}
+
+function initCyclePreview() {
+  const slider = document.getElementById("cycle-preview-slider");
+  if (!slider) return;
+  slider.addEventListener("input", () => {
+    state.cyclePreview = Number(slider.value);
+    renderCycleSweep();
+  });
+}
+
+/**
+ * Print-only condensed cycle sweep summary for the municipal audit sheet.
+ * Kept to one heading plus one summary line (no table) so the audit sheet
+ * stays on a single printed page. Built with safe DOM calls and inserted
+ * before the Recommendations heading (renumbered to section 7).
+ */
+function renderCycleSweepPrint(sweep) {
+  const container = document.getElementById("print-audit-content");
+  if (!container) return;
+  const existing = document.getElementById("cycle-sweep-print");
+  if (existing) existing.remove();
+
+  const gridMin = sweep.points.find((p) => p.cycleLength === CYCLE_SWEEP_MIN) || sweep.points[0];
+  const gridMax =
+    sweep.points.find((p) => p.cycleLength === CYCLE_SWEEP_MAX) ||
+    sweep.points[sweep.points.length - 1];
+  const opt = sweep.points.find((p) => p.isOptimal);
+  const act = sweep.points.find((p) => p.isActive);
+
+  const parts = [];
+  if (opt) {
+    parts.push(`C_opt ${fmtDelayValue(opt.cycleLength)}s (${fmtDelayValue(opt.totalDelay)} s/veh)`);
+  }
+  if (act) {
+    parts.push(`active ${fmtDelayValue(act.cycleLength)}s (${fmtDelayValue(act.totalDelay)} s/veh)`);
+  }
+  if (sweep.minPoint) {
+    parts.push(
+      `sweep min ${fmtDelayValue(sweep.minPoint.totalDelay)} s/veh at ${fmtDelayValue(sweep.minPoint.cycleLength)}s`
+    );
+  }
+  parts.push(`${fmtDelayValue(gridMin.cycleLength)}s: ${fmtDelayValue(gridMin.totalDelay)} s/veh`);
+  parts.push(`${fmtDelayValue(gridMax.cycleLength)}s: ${fmtDelayValue(gridMax.totalDelay)} s/veh`);
+  if (sweep.oversaturated) {
+    parts.push(`OVERSATURATED (Y = ${sweep.sumY} >= 1), no finite optimum`);
+  }
+
+  const section = document.createElement("section");
+  section.id = "cycle-sweep-print";
+  const h2 = document.createElement("h2");
+  h2.textContent = "6. Cycle-Length Sensitivity";
+  section.appendChild(h2);
+  const summary = document.createElement("div");
+  summary.className = "print-summary";
+  summary.textContent = parts.join(" | ");
+  section.appendChild(summary);
+
+  const recsHeading = container.querySelector("#print-recs-heading");
+  if (recsHeading) {
+    container.insertBefore(section, recsHeading);
+  } else {
+    container.appendChild(section);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1471,6 +1922,7 @@ async function init() {
   initDemo();
   initSimControls();
   initCopyLink();
+  initCyclePreview();
   document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
 
   // Register service worker for offline-first caching.

@@ -106,6 +106,31 @@
           </div>
         </div>
       </div>
+
+      <div class="panel-grid" style="margin-top:20px">
+        <div class="card card-wide cycle-sweep-card">
+          <h2>Cycle-Length Sensitivity Curve</h2>
+          <p class="card-subtitle">Every candidate cycle length is run through the same deterministic Webster + HCM delay engine. Too-short cycles blow up overflow delay (d2); too-long cycles inflate uniform red-wait (d1) and pedestrian wait.</p>
+          <div id="cycle-sweep-chart" class="svg-container"></div>
+          <div class="cycle-preview">
+            <label class="cycle-preview-label" for="cycle-preview-slider">Preview cycle length</label>
+            <input type="range" id="cycle-preview-slider" min="35" max="120" step="1" value="60">
+            <span id="cycle-preview-readout" class="cycle-preview-readout" aria-live="polite"></span>
+          </div>
+          <p id="cycle-sweep-takeaway" class="cycle-takeaway"></p>
+          <div class="table-wrap" style="margin-top:16px">
+            <table id="cycle-sweep-table">
+              <thead>
+                <tr>
+                  <th>Cycle (s)</th><th>d1 Uniform<br>(s/veh)</th><th>d2 Overflow<br>(s/veh)</th>
+                  <th>Total<br>(s/veh)</th><th>LOS</th><th>Marker</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Green-Wave Time-Space Tab -->
@@ -199,7 +224,7 @@
   </section>
 
   <footer class="app-footer">
-    <p>SignalFlow v6 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
+    <p>SignalFlow v7 - Offline-first, deterministic, zero external dependencies. Built for UrbanForge Hackathon.</p>
   </footer>
 
   <script type="module" src="js/app.js"></script>

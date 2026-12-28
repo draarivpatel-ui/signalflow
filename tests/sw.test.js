@@ -11,14 +11,14 @@ const sw = readFileSync(join(rootDir, "sw.js"), "utf-8");
 // Cache version
 // ---------------------------------------------------------------------------
 
-test("sw.js: cache name is signalflow-v10", () => {
+test("sw.js: cache name is signalflow-v11", () => {
   const match = sw.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
   assert.ok(match, "CACHE_NAME not found in sw.js");
-  assert.equal(match[1], "signalflow-v10");
+  assert.equal(match[1], "signalflow-v11");
 });
 
-test("sw.js: no stale pre-v10 cache name literal remains", () => {
-  for (const stale of ["signalflow-v8", "signalflow-v9"]) {
+test("sw.js: no stale pre-v11 cache name literal remains", () => {
+  for (const stale of ["signalflow-v8", "signalflow-v9", "signalflow-v10"]) {
     assert.ok(
       !sw.includes(`"${stale}"`),
       `stale cache name ${stale} still present in sw.js`

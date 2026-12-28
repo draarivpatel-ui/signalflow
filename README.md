@@ -66,7 +66,7 @@ Requires Node.js >= 18 for tests and checks. The app itself runs in any browser 
 signalflow-urbanforge/
   index.html              Main application page
   styles.css              Light + dark theme styles
-  sw.js                   Service worker (network-first, offline fallback, cache signalflow-v10)
+  sw.js                   Service worker (network-first, offline fallback, cache signalflow-v11)
   js/
     app.js                Application entry point (ES module)
   src/
@@ -95,7 +95,7 @@ signalflow-urbanforge/
     scenario.test.js      LPI sweep determinism, hash round-trip, clamping tests
     cyclesweep.test.js    Cycle sweep U-curve, SW scope, DOM safety, contrast tests
     policypareto.test.js  Policy sweep, Pareto dominance, delta, SW scope tests
-    sw.test.js            Service worker v10 cache, network-first, cleanup tests
+    sw.test.js            Service worker v11 cache, network-first, cleanup tests
   scripts/
     check.js              Verification script (syntax, imports, URLs, etc.)
   package.json

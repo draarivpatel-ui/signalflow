@@ -429,13 +429,13 @@ test("policypareto: policyDelta delayDeltaPct computed correctly", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Service worker signalflow-v10 scope
+// Service worker signalflow-v11 scope
 // ---------------------------------------------------------------------------
 
-test("sw.js: cache name is signalflow-v10", () => {
+test("sw.js: cache name is signalflow-v11", () => {
   const match = sw.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
   assert.ok(match, "CACHE_NAME not found");
-  assert.equal(match[1], "signalflow-v10");
+  assert.equal(match[1], "signalflow-v11");
 });
 
 test("sw.js: precache list includes policypareto module", () => {
@@ -510,8 +510,9 @@ test("dom: index.html contains the policy tab and containers", () => {
   assert.ok(html.includes('data-tab="policies"'), "policy tab button missing");
 });
 
-test("dom: index.html footer says v8", () => {
-  assert.ok(html.includes("SignalFlow v8"), "footer not bumped to v8");
+test("dom: index.html footer carries no version tag", () => {
+  assert.ok(html.includes("SignalFlow - Offline-first"), "footer missing clean wordmark");
+  assert.ok(!html.includes("SignalFlow v8"), "footer still carries a stale v8 tag");
 });
 
 test("dom: app.js registers beforeprint listener for native Cmd+P", () => {

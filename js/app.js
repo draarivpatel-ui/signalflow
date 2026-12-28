@@ -511,7 +511,7 @@ function renderPrintAudit() {
     <div class="print-meta">
       Preset: <strong>${escapeHtml(a.preset.name)}</strong> &nbsp;|&nbsp;
       Generated: ${new Date().toISOString().slice(0, 10)} &nbsp;|&nbsp;
-      SignalFlow v8 deterministic engineering workbench
+      SignalFlow deterministic engineering workbench
     </div>
 
     <h2>1. Signal Timing Plan (Webster Method)</h2>

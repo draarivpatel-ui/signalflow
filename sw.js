@@ -25,6 +25,7 @@ const PRECACHE_ASSETS = [
   "./src/engine/scenario.js",
   "./src/engine/cyclesweep.js",
   "./src/engine/policypareto.js",
+  "./src/engine/preemption.js",
 ];
 
 // True for app shell assets: navigations plus same-origin .html/.js/.css and

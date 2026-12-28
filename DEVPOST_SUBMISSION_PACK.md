@@ -67,6 +67,10 @@ An interactive pure-SVG delay U-curve on the Webster Timing tab. Candidate corri
 
 A fifth "Policy Comparison" tab (`src/engine/policypareto.js`) that runs four built-in timing policies against the active demand through the same deterministic engine: Fixed 60s (conventional baseline), Webster C_opt (minimum delay), Vision Zero LPI 7s (maximum pedestrian safety), and Green-Wave (balanced progression). Each policy is evaluated on three objectives: vehicle delay (s/veh), pedestrian safety score (0-100), and CO2 (g/veh, derived from delay at the EPA 0.8 g/s idle rate). The tab renders a pure-SVG Pareto frontier chart (delay vs safety, bubble size encodes CO2) that marks which policies are Pareto-optimal (no other policy beats them on every objective) and which are dominated, plus an accessible Policy Comparison Matrix table with cycle length, LPI, delay, safety, CO2, LOS, and frontier status per policy. Clicking any policy button or matrix row snaps the live intersection to that timing plan and shows a signed delta readout (delay, safety, CO2 vs the best frontier alternative) that never hides a regression. The full comparison is included as section 7 ("Multi-Policy Pareto Comparison") of the print municipal audit sheet. Policies only choose engine inputs; every number comes from the real Webster, safety, and emissions engines, so the trade-offs shown are honest rather than fabricated.
 
+### Emergency Vehicle Preemption & Transit Signal Priority Impact Lab (new in v9)
+
+A sixth "Preemption Lab" tab (`src/engine/preemption.js`) that models signal controller priority treatment for emergency vehicles and transit buses. Two modes are supported: Green Extension (the priority phase holds its green longer, with time taken proportionally from non-priority phases within the same cycle) and Early Green / red truncation (the conflicting phase is cut short so the priority phase receives green immediately). For any combination of mode, duration (0 to 30s in 5s steps), and priority phase, the lab computes five trade-off metrics entirely from the existing deterministic engine: priority vehicle stopped-delay savings (Webster uniform-arrival assumption, average red wait `(C - g) / 2` capped at the preemption duration), non-priority corridor delay delta (Webster/HCM delay recomputed with reallocated green splits using the same `intersectionTimingPlan`, `uniformDelay`, `overflowDelay`, and `levelOfService` functions), pedestrian clearance safety (whether a truncated phase still provides the MUTCD WALK + FDW intervals, flagged as a violation when short), worst-case queue recovery time (extra vehicles queued during preemption at arrival rate `q`, discharged at net rate `s - q` after preemption ends, Infinity when oversaturated), and idle CO2 delta (delay delta x the engine's 0.8 g/s EPA idle rate). The tab renders an interactive pure-SVG sweep chart plotting delay delta and priority savings across all durations with red ped-clearance violation markers in Early Green mode, a duration sweep table with the active duration highlighted, an OWASP-safe CSV export, and a condensed print summary as section 9 of the municipal audit sheet. The module is purely additive: it imports from `webster.js`, `safety.js`, and `microsim.js` without modifying any pre-existing engine file.
+
 ### Shareable Scenario Links (new in v6)
 
 A "Copy Link" button encodes the active preset and workbench overrides into a compact URL hash (`#scenario=<preset>-<vol>-<speed>-<spacing>-<lpi>`). The codec uses a strict whitelist for preset IDs and numeric clamping for all fields. Malformed hashes are handled gracefully on boot with zero console errors. Zero backend required.
@@ -81,7 +85,7 @@ Ink-friendly `@media print` styling hides all interactive chrome and produces a 
 - **Deterministic simulation**: Seeded PRNG with separate arrival/dawdling streams ensures reproducible results and fair before/after comparison. Same inputs always produce same outputs, critical for engineering analysis.
 - **Offline-first**: Works without network connectivity. Ideal for field work and areas with poor connectivity.
 - **Import verification**: Automated check ensures every named ES module import resolves to a real export, preventing runtime errors.
-- **581 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, saturation-flow dependence of the queue model, LPI sweep monotonicity, cycle-length sweep U-curve behavior (minimum near C_opt, d1/d2 trade-off, oversaturated handling without NaN), multi-policy Pareto dominance and signed trade-off deltas, service worker cache version and network-first strategy, safe pure-DOM SVG rendering, scenario hash round-trip and clamping, and regression tests proving optimized timing improves speed and reduces stops across all 4 presets.
+- **642 deterministic tests**: Comprehensive test suite covering formula correctness, boundary conditions, determinism, monotonicity, cross-module consistency, WCAG AA contrast compliance, CSV injection prevention, saturation-flow dependence of the queue model, LPI sweep monotonicity, cycle-length sweep U-curve behavior (minimum near C_opt, d1/d2 trade-off, oversaturated handling without NaN), multi-policy Pareto dominance and signed trade-off deltas, emergency preemption impact (green reallocation conservation, delay recomputation fidelity against webster.js, queue recovery linearity, ped clearance margin boundaries, priority savings capping, sweep monotonicity, determinism across all presets and modes), service worker cache version and network-first strategy, safe pure-DOM SVG rendering, scenario hash round-trip and clamping, and regression tests proving optimized timing improves speed and reduces stops across all 4 presets.
 - **Unified cycle length**: One shared cycle per preset across Webster, green-wave, and microsim modules, eliminating contradictory timing assumptions.
 
 ## Measured Results (v6, exact deterministic outputs)
@@ -119,11 +123,11 @@ Optimization improves speed, stops, throughput, and CO2/km across all 4 presets.
 |--------|-------|
 | Runtime dependencies | 0 |
 | External URLs | 0 |
-| Test count | 581 (all passing) |
-| Verification checks | 160 (all passing) |
-| Engine modules | 11 files, 3,088 lines |
-| Application code | 2,504 lines |
-| Test code | 6,055 lines |
+| Test count | 642 (all passing) |
+| Verification checks | 174 (all passing) |
+| Engine modules | 12 files, 3,700+ lines |
+| Application code | 3,000+ lines |
+| Test code | 6,900+ lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
 | Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker, Clipboard |
@@ -136,26 +140,27 @@ The app uses ES modules, which browsers block on `file://` URLs. Serve the direc
 2. Open http://localhost:8000 (or the URL printed by the server).
 3. Select a preset scenario from the top bar.
 4. Adjust workbench controls (volume, speed, spacing, LPI) to explore scenarios.
-5. Navigate between the five analysis tabs; on the Webster Timing & LOS tab, explore the Cycle-Length Sensitivity Curve (new in v7) and scrub the preview slider to see the d1/d2 trade-off at any cycle length.
+5. Navigate between the six analysis tabs; on the Webster Timing & LOS tab, explore the Cycle-Length Sensitivity Curve (new in v7) and scrub the preview slider to see the d1/d2 trade-off at any cycle length.
 6. On the School-Zone Safety tab, view the LPI Safety vs Delay Trade-Off Sweep chart and table.
 7. On the Policy Comparison tab (new in v8), compare the four built-in policies on the Pareto frontier chart and matrix, then click a policy to apply it and see the signed delay/safety/CO2 delta.
-8. Click "Copy Link" to copy a shareable scenario URL, then open it to restore the exact configuration.
-9. Print the page for a clean 1-page municipal audit brief (includes the section 7 Multi-Policy Pareto Comparison).
-10. Click "Show me" for a walkthrough (docked bar on desktop, inline card on mobile; never covers the verdict strip).
-11. Export results as CSV, JSON, or printable HTML reports.
+8. On the Preemption Lab tab (new in v9), select a preemption mode (Green Extension or Early Green), adjust the duration slider, pick a priority phase, and see the five-way trade-off: priority savings, non-priority delay delta, ped clearance status, queue recovery time, and CO2 impact. Export the full duration sweep as CSV.
+9. Click "Copy Link" to copy a shareable scenario URL, then open it to restore the exact configuration.
+10. Print the page for a clean 1-page municipal audit brief (includes the section 7 Multi-Policy Pareto Comparison and section 9 Preemption Impact Summary).
+11. Click "Show me" for a walkthrough (docked bar on desktop, inline card on mobile; never covers the verdict strip).
+12. Export results as CSV, JSON, or printable HTML reports.
 
 The live version is at https://aariv.xyz/signalflow/.
 
 ## Verification Commands
 
 ```
-npm test        # Run 581 deterministic unit tests
-npm run check   # Run 160 verification checks
+npm test        # Run 642 deterministic unit tests
+npm run check   # Run 174 verification checks
 ```
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (581 tests) and verification script (160 checks) verify correctness, determinism, and monotonicity of all generated code.
+This project was developed by a solo developer using AI-assisted coding tools. Application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods; the AI assistant helped implement them in code. The automated test suite (642 tests) and verification script (174 checks) verify correctness, determinism, and monotonicity of all generated code.
 
 ## Team
 

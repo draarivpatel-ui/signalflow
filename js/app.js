@@ -104,6 +104,15 @@ import {
   policySweep,
   policyDelta,
 } from "../src/engine/policypareto.js";
+import {
+  PREEMPTION_MODES,
+  PREEMPTION_SWEEP_VALUES,
+  isValidMode,
+  clampDuration,
+  preemptionImpact,
+  preemptionSweep,
+  preemptionTakeaway,
+} from "../src/engine/preemption.js";
 
 // ---------------------------------------------------------------------------
 // Application state
@@ -139,6 +148,11 @@ const state = {
   },
   cyclePreview: null, // scrubbed cycle length (s) for the sensitivity curve, null = follow active cycle
   policySweep: null, // cached policy sweep result for the Pareto chart
+  preemption: {
+    mode: "none", // "none" | "green-extension" | "early-green"
+    durationSec: 0, // 0-30s
+    priorityPhaseIdx: 0, // index into webster phases
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -223,6 +237,7 @@ function initPresets() {
 async function loadPreset(id, skipWorkbenchReset = false) {
   state.activePreset = id;
   state.cyclePreview = null;
+  state.preemption = { mode: "none", durationSec: 0, priorityPhaseIdx: 0 };
   // Reset workbench overrides when switching presets, unless we are
   // restoring a shared scenario link (skipWorkbenchReset = true).
   if (!skipWorkbenchReset) {
@@ -453,6 +468,7 @@ function renderAll() {
   renderPrintAudit();
   renderCycleSweep();
   renderPolicies();
+  renderPreemption();
 }
 
 // --- Print Municipal Audit Sheet ---
@@ -667,6 +683,9 @@ function renderActiveTab() {
       break;
     case "policies":
       renderPolicies();
+      break;
+    case "preemption":
+      renderPreemption();
       break;
   }
 }
@@ -2310,6 +2329,492 @@ function initPolicyButtons() {
 }
 
 // ---------------------------------------------------------------------------
+// Emergency Vehicle Preemption & Transit Signal Priority Lab (v9)
+//
+// Rendered with pure createElement / createElementNS / textContent only:
+// zero raw HTML string injection with dynamic data, zero hardcoded hex
+// colors (all paints reference theme CSS variables), zero unseeded
+// randomness. Every metric comes from src/engine/preemption.js which
+// calls the existing webster / safety / microsim engine functions.
+// ---------------------------------------------------------------------------
+
+const PREEMPTION_MODE_LABELS = {
+  "none": "None",
+  "green-extension": "Green Extension",
+  "early-green": "Early Green",
+};
+
+function renderPreemption() {
+  if (!state.analysis) return;
+  const modified = state.analysis.modifiedPreset || getPreset(state.activePreset);
+  if (!modified) return;
+
+  renderPreemptionModeButtons();
+  renderPreemptionPrioritySelect(modified);
+  renderPreemptionDurationSlider();
+  renderPreemptionImpact(modified);
+  renderPreemptionChart(modified);
+  renderPreemptionTable(modified);
+  renderPreemptionPrint(modified);
+}
+
+function renderPreemptionModeButtons() {
+  const container = document.getElementById("preemption-mode-buttons");
+  if (!container) return;
+  container.replaceChildren();
+
+  for (const mode of PREEMPTION_MODES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "preemption-mode-btn";
+    btn.setAttribute("data-preemption-mode", mode);
+    btn.setAttribute("aria-pressed", String(state.preemption.mode === mode));
+    if (state.preemption.mode === mode) btn.classList.add("active");
+    btn.textContent = PREEMPTION_MODE_LABELS[mode] || mode;
+    btn.addEventListener("click", () => {
+      state.preemption.mode = mode;
+      renderPreemption();
+    });
+    container.appendChild(btn);
+  }
+}
+
+function renderPreemptionPrioritySelect(modified) {
+  const select = document.getElementById("preemption-priority-select");
+  if (!select) return;
+  select.replaceChildren();
+
+  const phases = modified.webster.phases;
+  for (let i = 0; i < phases.length; i++) {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = phases[i].name;
+    if (i === state.preemption.priorityPhaseIdx) opt.selected = true;
+    select.appendChild(opt);
+  }
+  // Clamp the stored index in case the preset changed phase count.
+  if (state.preemption.priorityPhaseIdx >= phases.length) {
+    state.preemption.priorityPhaseIdx = 0;
+    select.value = "0";
+  }
+}
+
+function renderPreemptionDurationSlider() {
+  const slider = document.getElementById("preemption-duration-slider");
+  const valueEl = document.getElementById("preemption-duration-value");
+  if (!slider || !valueEl) return;
+  slider.value = String(state.preemption.durationSec);
+  valueEl.textContent = `${state.preemption.durationSec}s`;
+}
+
+function renderPreemptionImpact(modified) {
+  const container = document.getElementById("preemption-impact-summary");
+  const takeawayEl = document.getElementById("preemption-takeaway");
+  if (!container) return;
+  container.replaceChildren();
+
+  const impact = preemptionImpact(modified.webster, modified.safety, {
+    mode: state.preemption.mode,
+    durationSec: state.preemption.durationSec,
+    priorityPhaseIdx: state.preemption.priorityPhaseIdx,
+  });
+
+  const fmt = (v, d = 1) => (v === Infinity ? "unbounded" : Number(v).toFixed(d));
+
+  const cards = [
+    {
+      label: "Priority Savings",
+      value: `${fmt(impact.prioritySavingsSec)}s`,
+      sub: `avg red wait ${fmt(impact.priorityAvgRedWaitSec)}s`,
+      tone: impact.prioritySavingsSec > 0 ? "good" : "",
+    },
+    {
+      label: "Delay Delta",
+      value: impact.delayDeltaSecPerVeh > 0 ? `+${fmt(impact.delayDeltaSecPerVeh)}` : fmt(impact.delayDeltaSecPerVeh),
+      sub: "s/veh non-priority",
+      tone: impact.delayDeltaSecPerVeh > 0 ? "bad" : impact.delayDeltaSecPerVeh < 0 ? "good" : "",
+    },
+    {
+      label: "Ped Clearance",
+      value: impact.pedClearanceOk ? "OK" : "SHORT",
+      sub: impact.pedClearanceOk
+        ? `${fmt(impact.pedClearanceRemainingSec)}s vs ${fmt(impact.pedClearanceRequiredSec)}s req`
+        : `-${fmt(impact.pedClearanceShortfallSec)}s shortfall`,
+      tone: impact.pedClearanceOk ? "good" : "bad",
+    },
+    {
+      label: "Queue Recovery",
+      value: impact.maxQueueRecoverySec === Infinity ? "unbounded" : `${fmt(impact.maxQueueRecoverySec)}s`,
+      sub: `${fmt(impact.maxExtraQueueVeh, 2)} extra veh`,
+      tone: impact.maxQueueRecoverySec === Infinity ? "bad" : impact.maxQueueRecoverySec > 30 ? "ok" : "good",
+    },
+    {
+      label: "CO2 Delta",
+      value: impact.idleCo2DeltaGramsPerVeh > 0 ? `+${fmt(impact.idleCo2DeltaGramsPerVeh, 2)}` : fmt(impact.idleCo2DeltaGramsPerVeh, 2),
+      sub: "g/veh idle",
+      tone: impact.idleCo2DeltaGramsPerVeh > 0 ? "bad" : "good",
+    },
+  ];
+
+  for (const card of cards) {
+    const div = document.createElement("div");
+    div.className = `preemption-impact-card${card.tone ? ` tone-${card.tone}` : ""}`;
+    const label = document.createElement("div");
+    label.className = "impact-label";
+    label.textContent = card.label;
+    const value = document.createElement("div");
+    value.className = "impact-value";
+    value.textContent = card.value;
+    const sub = document.createElement("div");
+    sub.className = "impact-sub";
+    sub.textContent = card.sub;
+    div.appendChild(label);
+    div.appendChild(value);
+    div.appendChild(sub);
+    container.appendChild(div);
+  }
+
+  if (takeawayEl) {
+    takeawayEl.textContent = preemptionTakeaway(impact);
+  }
+}
+
+function renderPreemptionChart(modified) {
+  const container = document.getElementById("preemption-chart");
+  if (!container) return;
+  container.replaceChildren();
+
+  const mode = state.preemption.mode === "none" ? "green-extension" : state.preemption.mode;
+  const sweep = preemptionSweep(modified.webster, modified.safety, {
+    mode,
+    priorityPhaseIdx: state.preemption.priorityPhaseIdx,
+  });
+
+  const W = 900;
+  const H = 300;
+  const margin = { top: 24, right: 72, bottom: 52, left: 68 };
+  const plotW = W - margin.left - margin.right;
+  const plotH = H - margin.top - margin.bottom;
+
+  const xMin = 0;
+  const xMax = 30;
+  const xScale = (d) => margin.left + ((d - xMin) / (xMax - xMin)) * plotW;
+
+  // Y domain: delay delta (left axis) and priority savings (right axis).
+  let yMaxLeft = 1;
+  let yMaxRight = 1;
+  for (const p of sweep) {
+    if (Number.isFinite(p.delayDeltaSecPerVeh) && p.delayDeltaSecPerVeh > yMaxLeft) {
+      yMaxLeft = p.delayDeltaSecPerVeh;
+    }
+    if (Number.isFinite(p.prioritySavingsSec) && p.prioritySavingsSec > yMaxRight) {
+      yMaxRight = p.prioritySavingsSec;
+    }
+  }
+  yMaxLeft = yMaxLeft * 1.15;
+  yMaxRight = yMaxRight * 1.15;
+  const yScaleLeft = (v) => margin.top + plotH - (Math.min(Math.max(v, 0), yMaxLeft) / yMaxLeft) * plotH;
+  const yScaleRight = (v) => margin.top + plotH - (Math.min(Math.max(v, 0), yMaxRight) / yMaxRight) * plotH;
+
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${W} ${H}`,
+    role: "img",
+    "aria-label": "Preemption duration sweep: non-priority delay delta and priority vehicle savings versus preemption duration",
+    "data-chart": "preemption-sweep",
+  });
+
+  svg.appendChild(
+    svgEl("rect", {
+      x: margin.left,
+      y: margin.top,
+      width: plotW,
+      height: plotH,
+      fill: "var(--surface-2)",
+      stroke: "var(--border)",
+    })
+  );
+
+  // Y gridlines (left axis: delay delta)
+  for (let i = 0; i <= 4; i++) {
+    const val = (yMaxLeft / 4) * i;
+    const y = yScaleLeft(val);
+    svg.appendChild(
+      svgEl("line", {
+        x1: margin.left, y1: y, x2: margin.left + plotW, y2: y,
+        stroke: "var(--border)", "stroke-width": 0.5, opacity: 0.5,
+      })
+    );
+    svg.appendChild(
+      svgText(margin.left - 8, y + 4, val.toFixed(1), {
+        "text-anchor": "end", "font-size": 10, fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // Right axis labels (priority savings)
+  for (let i = 0; i <= 4; i++) {
+    const val = (yMaxRight / 4) * i;
+    const y = yScaleRight(val);
+    svg.appendChild(
+      svgText(margin.left + plotW + 8, y + 4, val.toFixed(0) + "s", {
+        "text-anchor": "start", "font-size": 10, fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // X ticks
+  for (let d = 0; d <= 30; d += 5) {
+    const x = xScale(d);
+    svg.appendChild(
+      svgEl("line", {
+        x1: x, y1: margin.top, x2: x, y2: margin.top + plotH,
+        stroke: "var(--border)", "stroke-width": 0.5, opacity: 0.5,
+      })
+    );
+    svg.appendChild(
+      svgText(x, margin.top + plotH + 18, `${d}s`, {
+        "text-anchor": "middle", "font-size": 10, fill: "var(--text-secondary)",
+      })
+    );
+  }
+
+  // Axis titles
+  svg.appendChild(
+    svgText(margin.left + plotW / 2, H - 8, "Preemption duration (s)", {
+      "text-anchor": "middle", "font-size": 12, fill: "var(--text)",
+    })
+  );
+  svg.appendChild(
+    svgText(16, margin.top + plotH / 2, "Delay delta (s/veh)", {
+      "text-anchor": "middle", "font-size": 12, fill: "var(--text)",
+      transform: `rotate(-90 16 ${margin.top + plotH / 2})`,
+    })
+  );
+
+  // Delay delta curve (left axis, red)
+  const delayPoints = sweep
+    .map((p) => {
+      const v = Number.isFinite(p.delayDeltaSecPerVeh) ? p.delayDeltaSecPerVeh : yMaxLeft;
+      return `${xScale(p.durationSec).toFixed(1)},${yScaleLeft(v).toFixed(1)}`;
+    })
+    .join(" ");
+  svg.appendChild(
+    svgEl("polyline", {
+      points: delayPoints, fill: "none", stroke: "var(--red)",
+      "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round",
+    })
+  );
+
+  // Priority savings curve (right axis, green)
+  const savingsPoints = sweep
+    .map((p) => `${xScale(p.durationSec).toFixed(1)},${yScaleRight(p.prioritySavingsSec).toFixed(1)}`)
+    .join(" ");
+  svg.appendChild(
+    svgEl("polyline", {
+      points: savingsPoints, fill: "none", stroke: "var(--green)",
+      "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round",
+      "stroke-dasharray": "6 3",
+    })
+  );
+
+  // Data point markers
+  for (const p of sweep) {
+    const isActive = p.durationSec === state.preemption.durationSec;
+    // Delay delta point
+    const dv = Number.isFinite(p.delayDeltaSecPerVeh) ? p.delayDeltaSecPerVeh : yMaxLeft;
+    svg.appendChild(
+      svgEl("circle", {
+        cx: xScale(p.durationSec), cy: yScaleLeft(dv),
+        r: isActive ? 6 : 4,
+        fill: "var(--red)",
+        stroke: isActive ? "var(--accent)" : "var(--surface)",
+        "stroke-width": isActive ? 3 : 2,
+      })
+    );
+    // Savings point
+    svg.appendChild(
+      svgEl("circle", {
+        cx: xScale(p.durationSec), cy: yScaleRight(p.prioritySavingsSec),
+        r: isActive ? 6 : 4,
+        fill: "var(--green)",
+        stroke: isActive ? "var(--accent)" : "var(--surface)",
+        "stroke-width": isActive ? 3 : 2,
+      })
+    );
+  }
+
+  // Ped clearance violation markers (early-green mode)
+  if (mode === "early-green") {
+    for (const p of sweep) {
+      if (!p.pedClearanceOk) {
+        const x = xScale(p.durationSec);
+        svg.appendChild(
+          svgEl("rect", {
+            x: x - 5, y: margin.top + 4, width: 10, height: 10,
+            fill: "var(--red)", stroke: "var(--surface)", "stroke-width": 1.5,
+          })
+        );
+        svg.appendChild(
+          svgText(x, margin.top + 26, "PED", {
+            "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "var(--red)",
+          })
+        );
+      }
+    }
+  }
+
+  container.appendChild(svg);
+
+  // Legend
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  const items = [
+    ["var(--red)", "Non-priority delay delta (left)"],
+    ["var(--green)", "Priority vehicle savings (right)"],
+    ["var(--accent)", "Active duration"],
+  ];
+  for (const [color, label] of items) {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    const swatch = document.createElement("span");
+    swatch.className = "legend-swatch";
+    swatch.style.background = color;
+    item.appendChild(swatch);
+    const text = document.createElement("span");
+    text.textContent = label;
+    item.appendChild(text);
+    legend.appendChild(item);
+  }
+  if (mode === "early-green") {
+    const pedItem = document.createElement("span");
+    pedItem.className = "legend-item";
+    const pedSwatch = document.createElement("span");
+    pedSwatch.className = "legend-swatch";
+    pedSwatch.style.background = "var(--red)";
+    pedSwatch.style.height = "10px";
+    pedSwatch.style.width = "10px";
+    pedItem.appendChild(pedSwatch);
+    const pedText = document.createElement("span");
+    pedText.textContent = "Ped clearance violation";
+    pedItem.appendChild(pedText);
+    legend.appendChild(pedItem);
+  }
+  container.appendChild(legend);
+}
+
+function renderPreemptionTable(modified) {
+  const tbody = document.querySelector("#preemption-table tbody");
+  if (!tbody) return;
+  tbody.replaceChildren();
+
+  const mode = state.preemption.mode === "none" ? "green-extension" : state.preemption.mode;
+  const sweep = preemptionSweep(modified.webster, modified.safety, {
+    mode,
+    priorityPhaseIdx: state.preemption.priorityPhaseIdx,
+  });
+
+  const fmt = (v, d = 1) => (v === Infinity ? "unbounded" : Number(v).toFixed(d));
+
+  for (const p of sweep) {
+    const tr = document.createElement("tr");
+    if (p.durationSec === state.preemption.durationSec) {
+      tr.className = "preemption-active-row";
+    }
+    const pedCell = document.createElement("td");
+    if (p.pedClearanceOk) {
+      pedCell.className = "preemption-ped-ok";
+      pedCell.textContent = "OK";
+    } else {
+      pedCell.className = "preemption-ped-bad";
+      pedCell.textContent = `-${fmt(p.pedClearanceShortfallSec)}s`;
+    }
+
+    const cells = [
+      `${p.durationSec}s`,
+      p.delayDeltaSecPerVeh > 0 ? `+${fmt(p.delayDeltaSecPerVeh)}` : fmt(p.delayDeltaSecPerVeh),
+      fmt(p.prioritySavingsSec),
+      null, // ped cell inserted separately
+      p.maxQueueRecoverySec === Infinity ? "unbounded" : fmt(p.maxQueueRecoverySec),
+      p.idleCo2DeltaGramsPerVeh > 0 ? `+${fmt(p.idleCo2DeltaGramsPerVeh, 2)}` : fmt(p.idleCo2DeltaGramsPerVeh, 2),
+    ];
+
+    for (let i = 0; i < cells.length; i++) {
+      if (i === 3) {
+        tr.appendChild(pedCell);
+        continue;
+      }
+      const td = document.createElement("td");
+      td.textContent = String(cells[i]);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+function renderPreemptionPrint(modified) {
+  const container = document.getElementById("print-audit-content");
+  if (!container) return;
+  const existing = document.getElementById("preemption-print");
+  if (existing) existing.remove();
+
+  const impact = preemptionImpact(modified.webster, modified.safety, {
+    mode: state.preemption.mode,
+    durationSec: state.preemption.durationSec,
+    priorityPhaseIdx: state.preemption.priorityPhaseIdx,
+  });
+
+  if (impact.mode === "none" || impact.durationSec <= 0) return;
+
+  const fmt = (v, d = 1) => (v === Infinity ? "unbounded" : Number(v).toFixed(d));
+  const modeLabel = PREEMPTION_MODE_LABELS[impact.mode] || impact.mode;
+
+  const parts = [];
+  parts.push(`${modeLabel} ${fmt(impact.durationSec)}s on ${impact.priorityPhaseName}`);
+  parts.push(`priority saves ${fmt(impact.prioritySavingsSec)}s`);
+  parts.push(`non-priority delay ${impact.delayDeltaSecPerVeh > 0 ? "+" : ""}${fmt(impact.delayDeltaSecPerVeh)} s/veh`);
+  parts.push(`ped clearance ${impact.pedClearanceOk ? "OK" : `SHORT ${fmt(impact.pedClearanceShortfallSec)}s`}`);
+  parts.push(`queue recovery ${impact.maxQueueRecoverySec === Infinity ? "unbounded" : fmt(impact.maxQueueRecoverySec) + "s"}`);
+
+  const section = document.createElement("section");
+  section.id = "preemption-print";
+  const h2 = document.createElement("h2");
+  h2.textContent = "9. Preemption Impact Summary";
+  section.appendChild(h2);
+  const summary = document.createElement("div");
+  summary.className = "print-summary";
+  summary.textContent = parts.join(" | ");
+  section.appendChild(summary);
+
+  const recsHeading = container.querySelector("#print-recs-heading");
+  if (recsHeading) {
+    recsHeading.textContent = "10. Recommendations";
+    container.insertBefore(section, recsHeading);
+  } else {
+    container.appendChild(section);
+  }
+}
+
+function initPreemptionControls() {
+  const slider = document.getElementById("preemption-duration-slider");
+  if (slider) {
+    slider.addEventListener("input", () => {
+      state.preemption.durationSec = clampDuration(Number(slider.value));
+      const valueEl = document.getElementById("preemption-duration-value");
+      if (valueEl) valueEl.textContent = `${state.preemption.durationSec}s`;
+      renderPreemption();
+    });
+  }
+
+  const select = document.getElementById("preemption-priority-select");
+  if (select) {
+    select.addEventListener("change", () => {
+      state.preemption.priorityPhaseIdx = Number(select.value);
+      renderPreemption();
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Export handlers
 // ---------------------------------------------------------------------------
 
@@ -2347,6 +2852,29 @@ function handleExport(kind) {
     case "report-html":
       downloadFile(`${presetName}-report.html`, corridorReportToHTML(a), "text/html");
       break;
+    case "preemption-csv": {
+      const modified = a.modifiedPreset || getPreset(state.activePreset);
+      if (!modified) break;
+      const mode = state.preemption.mode === "none" ? "green-extension" : state.preemption.mode;
+      const sweep = preemptionSweep(modified.webster, modified.safety, {
+        mode,
+        priorityPhaseIdx: state.preemption.priorityPhaseIdx,
+      });
+      const rows = sweep.map((p) => ({
+        mode: p.mode,
+        duration_s: p.durationSec,
+        priority_phase: p.priorityPhaseName,
+        delay_delta_s_per_veh: p.delayDeltaSecPerVeh === Infinity ? "unbounded" : p.delayDeltaSecPerVeh,
+        priority_savings_s: p.prioritySavingsSec,
+        ped_clearance_ok: p.pedClearanceOk ? "yes" : "no",
+        ped_clearance_shortfall_s: p.pedClearanceShortfallSec,
+        queue_recovery_s: p.maxQueueRecoverySec === Infinity ? "unbounded" : p.maxQueueRecoverySec,
+        extra_queue_veh: p.maxExtraQueueVeh,
+        co2_delta_g_per_veh: p.idleCo2DeltaGramsPerVeh,
+      }));
+      downloadFile(`${presetName}-preemption.csv`, toCSV(rows), "text/csv");
+      break;
+    }
   }
 }
 
@@ -2476,6 +3004,7 @@ async function init() {
   initCopyLink();
   initCyclePreview();
   initPolicyButtons();
+  initPreemptionControls();
   document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
 
   // Native Cmd+P / Ctrl+P: ensure the print audit sheet is fully rendered
@@ -2485,6 +3014,7 @@ async function init() {
       renderPrintAudit();
       renderCycleSweep();
       renderPolicies();
+      renderPreemption();
     }
   });
 

@@ -32,6 +32,8 @@ SignalFlow is a zero-dependency, offline-first traffic engineering workbench tha
 
 9. **Multi-Policy Comparison & Pareto Trade-Off Frontier** (new in v8): A fifth "Policy Comparison" tab that runs four built-in timing policies (Fixed 60s, Webster C_opt, Vision Zero LPI 7s, Green-Wave) through the same deterministic engine against the active demand and maps the 3-objective trade-off space: vehicle delay (s/veh) vs pedestrian safety score vs CO2 (g/veh, encoded as bubble size). A pure-SVG Pareto frontier chart marks which policies are Pareto-optimal (no other policy beats them on every objective) and which are dominated, with a connecting frontier line and per-objective best markers. An accessible Policy Comparison Matrix table lists every policy with cycle length, LPI, delay, safety, CO2, LOS, and frontier status. Clicking any policy button or matrix row snaps the live intersection to that timing plan and shows a signed delta readout (delay, safety, CO2 vs the best frontier alternative) that never hides a regression. The comparison is included as section 7 of the print municipal audit sheet. All numbers come from `src/engine/policypareto.js`, which only chooses engine inputs and never fabricates metrics.
 
+10. **Emergency Vehicle Preemption & Transit Signal Priority Impact Lab** (new in v9): A sixth "Preemption Lab" tab that models what happens when a signal controller grants priority to an emergency vehicle or transit bus. Two preemption modes are supported: Green Extension (the priority phase holds its green longer, taken proportionally from non-priority phases) and Early Green / red truncation (the conflicting phase is cut short so the priority phase gets green immediately). For any mode, duration (0 to 30s), and priority phase, the lab computes five honest trade-off metrics from the existing deterministic engine: priority vehicle stopped-delay savings (using the Webster uniform-arrival assumption `(C - g) / 2`), non-priority corridor delay delta (Webster/HCM delay recomputed with reallocated green splits via `intersectionTimingPlan`, `uniformDelay`, `overflowDelay`, and `levelOfService`), pedestrian clearance safety (whether the truncated phase still provides the MUTCD WALK + FDW intervals), worst-case queue recovery time (extra queued vehicles during preemption divided by net discharge rate `s - q`), and idle CO2 delta (delay delta x the engine's 0.8 g/s idle rate). An interactive pure-SVG sweep chart plots delay delta and priority savings across all durations (0 to 30s in 5s steps) with ped-clearance violation markers in Early Green mode. A duration sweep table and OWASP-safe CSV export are included, along with a condensed print summary as section 9 of the municipal audit sheet. All numbers come from `src/engine/preemption.js`, a pure additive module that imports from `webster.js`, `safety.js`, and `microsim.js` without modifying them.
+
 An interactive workbench bar lets you scale volumes, adjust cruise speed and signal spacing, and toggle LPI seconds. All modules re-run dynamically.
 
 ## Quick Start
@@ -51,10 +53,10 @@ Then open http://localhost:8000 (or the URL printed by `npx serve`).
 The live version is at https://aariv.xyz/signalflow/.
 
 ```
-# Run the test suite (581 tests)
+# Run the test suite (642 tests)
 npm test
 
-# Run the verification script (160 checks)
+# Run the verification script (174 checks)
 npm run check
 ```
 
@@ -82,6 +84,7 @@ signalflow-urbanforge/
       scenario.js         LPI trade-off sweep + shareable scenario hash codec
       cyclesweep.js       Cycle-length sensitivity sweep (Webster delay U-curve)
       policypareto.js     Multi-policy comparison + 3-objective Pareto frontier
+      preemption.js       Emergency vehicle preemption + TSP impact lab
   tests/
     rng.test.js           PRNG determinism tests
     webster.test.js       Webster formula and LOS boundary tests
@@ -95,6 +98,7 @@ signalflow-urbanforge/
     scenario.test.js      LPI sweep determinism, hash round-trip, clamping tests
     cyclesweep.test.js    Cycle sweep U-curve, SW scope, DOM safety, contrast tests
     policypareto.test.js  Policy sweep, Pareto dominance, delta, SW scope tests
+    preemption.test.js    Preemption impact, sweep, queue recovery, ped clearance tests
     sw.test.js            Service worker v11 cache, network-first, cleanup tests
   scripts/
     check.js              Verification script (syntax, imports, URLs, etc.)
@@ -176,8 +180,8 @@ Three metrics worsen after optimization, and the UI shows them transparently:
 ## Verification
 
 ```
-npm test        # 581 deterministic unit tests via node --test
-npm run check   # 160 checks: syntax, imports, URLs, paths, dashes, disclosure
+npm test        # 642 deterministic unit tests via node --test
+npm run check   # 174 checks: syntax, imports, URLs, paths, dashes, disclosure
 ```
 
 The check script verifies:
@@ -194,16 +198,16 @@ The check script verifies:
 
 | Metric | Value |
 |--------|-------|
-| Engine modules | 11 files, 3,088 lines |
-| Application (js/app.js) | 2,504 lines |
-| Test suite | 13 files, 6,055 lines, 581 tests |
-| Verification script | 160 automated checks |
+| Engine modules | 12 files, 3,700+ lines |
+| Application (js/app.js) | 3,000+ lines |
+| Test suite | 14 files, 6,900+ lines, 642 tests |
+| Verification script | 174 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
 
 ## AI-Assisted Development Disclosure
 
-This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (581 tests, 160 verification checks) verifies correctness and determinism of all generated code.
+This project was developed by a solo developer with AI-assisted coding tools. The application code, engine modules, tests, and documentation were drafted in collaboration with an AI coding assistant and reviewed, tested, and validated by the human developer. Traffic engineering models and formulas (Webster, HCM, MUTCD, NaSch) are standard published methods implemented in code; the AI assistant helped write the implementation and the automated test suite (642 tests, 174 verification checks) verifies correctness and determinism of all generated code.
 
 ## License
 

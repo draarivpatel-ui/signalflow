@@ -74,6 +74,7 @@
     <button class="tab" role="tab" aria-selected="false" data-tab="microsim" type="button">Corridor Microsim</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="safety" type="button">School-Zone Safety</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="policies" type="button">Policy Comparison</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="preemption" type="button">Preemption Lab</button>
   </nav>
 
   <main class="content">
@@ -242,6 +243,53 @@
               </thead>
               <tbody></tbody>
             </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Emergency Vehicle Preemption & Transit Signal Priority Lab Tab -->
+    <section id="tab-preemption" class="tab-panel" role="tabpanel">
+      <div class="panel-grid">
+        <div class="card card-wide preemption-lab-card">
+          <h2>Emergency Vehicle Preemption &amp; Transit Signal Priority Impact Lab</h2>
+          <div class="preemption-controls">
+            <div class="preemption-control-group" role="group" aria-label="Preemption mode">
+              <span class="preemption-control-label">Mode</span>
+              <div id="preemption-mode-buttons" class="preemption-mode-buttons"></div>
+            </div>
+            <label class="preemption-control-group">
+              <span class="preemption-control-label">Duration</span>
+              <input type="range" id="preemption-duration-slider" min="0" max="30" step="5" value="0">
+              <span id="preemption-duration-value" class="control-value">0s</span>
+            </label>
+            <label class="preemption-control-group">
+              <span class="preemption-control-label">Priority Phase</span>
+              <select id="preemption-priority-select"></select>
+            </label>
+          </div>
+          <div id="preemption-impact-summary" class="preemption-impact-summary" aria-live="polite"></div>
+          <div id="preemption-chart" class="svg-container"></div>
+          <p id="preemption-takeaway" class="cycle-takeaway"></p>
+        </div>
+      </div>
+      <div class="panel-grid" style="margin-top:20px">
+        <div class="card card-wide">
+          <h2>Preemption Duration Sweep</h2>
+          <div class="table-wrap">
+            <table id="preemption-table">
+              <thead>
+                <tr>
+                  <th>Duration (s)</th><th>Delay Delta<br>(s/veh)</th>
+                  <th>Priority Savings<br>(s)</th><th>Ped Clearance</th>
+                  <th>Queue Recovery<br>(s)</th><th>CO2 Delta<br>(g/veh)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="export-row">
+            <button class="btn" data-export="preemption-csv" type="button">Export CSV</button>
           </div>
         </div>
       </div>

@@ -13,7 +13,7 @@ Urban traffic engineers rely on expensive, proprietary software (Synchro, VISSIM
 
 ## The Solution
 
-SignalFlow is a zero-dependency, offline-first web application that combines four traffic engineering modules:
+SignalFlow is a zero-dependency, offline-first web application that combines four core traffic engineering modules across six interactive tabs:
 
 ### 1. Webster Signal Timing & HCM Delay (`src/engine/webster.js`)
 
@@ -53,7 +53,7 @@ SignalFlow is a zero-dependency, offline-first web application that combines fou
 
 ### Interactive Workbench
 
-A control bar above the analysis tabs lets users dynamically adjust volume scaling (50-150%), cruise speed (15-50 mph), signal spacing (50-200%), and LPI seconds (0-7s). All four modules re-run on every change.
+A control bar above the analysis tabs lets users dynamically adjust volume scaling (50-150%), cruise speed (15-50 mph), signal spacing (50-200%), and LPI seconds (0-7s). All six tabs re-run on every change.
 
 ### LPI Safety vs Delay Trade-Off Sweep (new in v6)
 
@@ -125,9 +125,9 @@ Optimization improves speed, stops, throughput, and CO2/km across all 4 presets.
 | External URLs | 0 |
 | Test count | 642 (all passing) |
 | Verification checks | 174 (all passing) |
-| Engine modules | 12 files, 3,700+ lines |
+| Engine modules | 12 files, 3,600+ lines |
 | Application code | 3,000+ lines |
-| Test code | 6,900+ lines |
+| Test code | 6,800+ lines |
 | Preset scenarios | 4 |
 | Unseeded randomness | 0 instances |
 | Browser APIs required | ES modules, Canvas, SVG, localStorage, Service Worker, Clipboard |

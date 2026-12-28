@@ -12,7 +12,7 @@ Demo video: https://youtu.be/5VuJeFKjvhM
 
 ## What It Does
 
-SignalFlow is a zero-dependency, offline-first traffic engineering workbench that runs entirely in the browser. It combines four analysis modules:
+SignalFlow is a zero-dependency, offline-first traffic engineering workbench that runs entirely in the browser. It combines four core engineering modules across six interactive tabs:
 
 1. **Webster Signal Timing & HCM Delay**: Optimal cycle length via Webster's formula `C_opt = (1.5L + 5) / (1 - Y)`, green split allocation proportional to critical flow ratios, degree of saturation, uniform + overflow delay, HCM Level of Service (A through F), and 95th-percentile back-of-queue spillback using the HCM discharge factor `1/(1 - q/s)` with an overflow queue term at `X >= 0.85`.
 
@@ -198,9 +198,9 @@ The check script verifies:
 
 | Metric | Value |
 |--------|-------|
-| Engine modules | 12 files, 3,700+ lines |
+| Engine modules | 12 files, 3,600+ lines |
 | Application (js/app.js) | 3,000+ lines |
-| Test suite | 14 files, 6,900+ lines, 642 tests |
+| Test suite | 14 files, 6,800+ lines, 642 tests |
 | Verification script | 174 automated checks |
 | Runtime dependencies | 0 |
 | External URLs | 0 |
